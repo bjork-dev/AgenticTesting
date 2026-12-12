@@ -126,15 +126,17 @@ tests and fails for missing files. Do not treat a skipped job as release evidenc
 
 | Agent | Responsibility | Tool allowlist |
 | --- | --- | --- |
-| [Orchestrator](.github/agents/orchestrator.agent.md) | Coordinate assignments, handoffs, and external context | Read, search, edit, delegate; selected read-only GitHub tools |
-| [Planner](.github/agents/planner.agent.md) | Dependency-aware plans and exclusive file ownership | Read, search, edit |
-| [Frontend developer](.github/agents/frontend-dev.agent.md) | Angular UI, accessibility, frontend tests | Read, search, edit, execute |
-| [Backend developer](.github/agents/backend-dev.agent.md) | C#, API, persistence, backend tests | Read, search, edit, execute |
+| [Orchestrator](.github/agents/orchestrator.agent.md) | Coordinate assignments, handoffs, and durable execution evidence | Read, search, edit, delegate; selected GitHub issue/PR reads and issue/comment writes |
+| [Planner](.github/agents/planner.agent.md) | Dependency-aware plans, decision records, and work-package issues | Read, search, edit; selected GitHub issue read/search/create/update |
+| [Frontend developer](.github/agents/frontend-dev.agent.md) | Angular UI, accessibility, frontend tests, assigned PRs | Read, search, edit, execute; issue read and authorized PR creation |
+| [Backend developer](.github/agents/backend-dev.agent.md) | C#, API, persistence, backend tests, assigned PRs | Read, search, edit, execute; issue read and authorized PR creation |
 | [Validator](.github/agents/validator.agent.md) | Independent integrated-stage acceptance and verification | Read, search, execute; selected localhost browser tools |
 
-No agent gets wildcard tool access or external write tools. The orchestrator
-requests narrowly scoped integrations only when a task requires them. Developer
-shell access is for local builds and tests, not deployment or remote writes.
+No agent gets wildcard tool access, merge, deployment, or repository-administration
+authority. GitHub writes are limited to planning/execution issues, evidence
+comments, and explicitly authorized developer branch/PR publication in this
+repository. The host must configure compatible tools and scoped credentials;
+allowlists alone do not grant write access.
 Validator has no edit/delegation tools and reports pass, fail, or blocked; its
 shell/browser access requires host-enforced source protection, localhost
 restrictions, and disposable test databases.
@@ -147,6 +149,22 @@ return to the planner/orchestrator for a coordinated handoff.
 After integration, the orchestrator invokes Validator and routes findings to
 developers. Required checks must pass at the assessed revision before dependent
 stages advance. CI remains mandatory; release still requires owner approval.
+
+## Durable traceability
+
+Follow [the traceability protocol](docs/traceability.md):
+**requirement -> decision -> stage -> work package -> PR -> validation -> release**.
+Planner publishes issues using the [issue templates](.github/ISSUE_TEMPLATE/)
+and drafts [decision records](docs/decisions/README.md). Orchestrator records
+status changes, links PRs, and publishes independent validation reports.
+Accepted decisions retain their history; later decisions explicitly supersede
+them. Issue closure on PR merge is not a stage-validation pass.
+
+The initial requirement, F0 stage, and foundation-planning package are linked in
+[the bootstrap registry](docs/traceability.md#published-bootstrap-artifacts).
+They do not start an automation or represent a complete implementation backlog.
+`docs/plan.md` remains the roadmap, while GitHub issues and reviewed decisions
+provide durable execution state.
 
 ## Contribution and SDLC
 

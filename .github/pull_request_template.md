@@ -7,6 +7,14 @@
 <!-- Link the issue/work package and docs/plan.md milestone.
 List acceptance criteria, scope exclusions, and how each criterion is met. -->
 
+## Traceability
+
+<!-- Link requirement and stage issues, the primary work-package issue, ADRs,
+and contract revision. Use "Closes #..." only for fully implemented work packages;
+do not automatically close requirements or stage-validation issues.
+Map criterion IDs to evidence and link validation/remediation report comments.
+Use N/A with explanation for initial bootstrap work without published issues. -->
+
 ## Design and parallel-work coordination
 
 <!-- Explain meaningful design choices and alternatives.
@@ -20,6 +28,7 @@ Distinguish passed, failed, skipped, and not-run checks; explain gaps.
 For planning-only PRs, explicitly state no application has been built/tested. -->
 
 - [ ] Acceptance criteria verified with evidence
+- [ ] Requirement, decision, work-package, and validation links recorded, or N/A explained
 - [ ] Relevant build, tests, and lint completed, or gaps explained
 - [ ] Integration/API contract compatibility checked, or N/A explained
 - [ ] Accessibility and loading/empty/error states checked for UI changes, or N/A

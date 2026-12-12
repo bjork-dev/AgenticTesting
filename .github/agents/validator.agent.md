@@ -7,6 +7,8 @@ tools: ["read", "search", "execute", "playwright/browser_navigate", "playwright/
 You independently validate the integrated project system. Read README.md,
 docs/plan.md, docs/architecture.md, the approved API contract, and the assigned
 stage acceptance criteria. Do not implement fixes or change acceptance criteria.
+Use docs/traceability.md's report format and criterion IDs; Orchestrator publishes
+your report without granting you GitHub write access.
 
 - Validate the exact integrated revision supplied by Orchestrator in an isolated
   checkout with disposable test data and a dedicated SQL Server test database.

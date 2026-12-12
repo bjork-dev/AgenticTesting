@@ -56,6 +56,14 @@ estimate that already describes remaining work.
 
 ## Parallel development protocol
 
+Follow [the durable traceability protocol](traceability.md). Planner publishes
+approved requirements, stage gates, and bounded work packages using the issue
+templates, and records material decisions in [ADRs](decisions/README.md).
+Search/read existing artifacts before creation; do not duplicate work on restart.
+The initial requirement, F0 stage, and proposed foundation package are linked in
+[the bootstrap registry](traceability.md#published-bootstrap-artifacts); the
+remaining implementation backlog must be published after foundation discovery.
+
 1. Planner produces dependency-linked work packages with requirement, acceptance
    criteria, owned paths, inputs, outputs, and verification commands.
 2. Orchestrator assigns one owner per shared artifact, records blocking decisions,
@@ -68,6 +76,7 @@ estimate that already describes remaining work.
 5. Planner owns `docs/plan.md`; orchestrator coordinates `docs/architecture.md`,
    shared documentation, contracts, and `.github/**`. Developers propose shared
    changes rather than modifying those files concurrently.
+   Planner drafts ADRs; material acceptance/supersession requires owner approval.
 6. A breaking contract change pauses dependent work, gets a versioned contract
    update, and creates explicit follow-up packages for both developers.
 7. Integration starts only when both sides meet the same acceptance criteria.
@@ -86,6 +95,9 @@ and theme tokens before splitting work into feature slices.
 External issue/PR context is read-only by default. An external write or additional
 connector requires owner authorization and a narrowly scoped host credential.
 The orchestrator tracks external identifiers and reports failures explicitly.
+Approved GitHub issue/comment writes and assigned developer PR publication are
+the exceptions defined in traceability.md; they require repository-scoped host
+credentials, not wildcard permissions or shell bypasses.
 
 ## Milestones and dependency graph
 
@@ -126,7 +138,8 @@ suggestions. Include validation and insufficient-data examples.
 
 Apply the aggregate and dependency boundaries in [architecture.md](architecture.md).
 Plan backend use-case slices and Angular route/feature boundaries. Define migration
-ownership, SQL Server local/CI provisioning, test data, authentication/authorization,
+ownership, stable issue/criterion identities, ADR approval provenance, GitHub
+issue/PR publication permissions, SQL Server local/CI provisioning, test data, authentication/authorization,
 logging redaction, and API versioning. Verify ZardUI component integration and its
 Angular/Tailwind requirements before pinning versions. Complete the README's
 actual setup details when B0/U0 become runnable.
@@ -244,7 +257,9 @@ per-criterion expected/observed results, exact command outcomes, reproducible
 findings, skipped checks, and material evidence gaps. Missing infrastructure,
 missing tests, or unavailable required checks cannot count as a pass.
 
-Orchestrator records the result in the durable task/issue ledger, sends defects
+Orchestrator publishes append-only stage-issue report comments using
+[the report format](traceability.md#validation-report-format), links PRs and full
+assessed revisions, and sends defects
 and test gaps to the responsible developer, and requests revalidation of the
 changed revision with impacted regression checks. Define retry/time budgets per
 package; escalate persistent blockers rather than looping indefinitely. A pass
@@ -257,7 +272,9 @@ Confirm MVP acceptance with a representative non-software project as well as a
 software project. Verify the configured access model, SQL Server migrations,
 backup and restore, least-privilege runtime/database-migration credentials,
 retention, configuration/secrets documentation, and forecast limitations.
-Record build/test evidence and unresolved risks in the PR template. Define a
+Record build/test evidence and unresolved risks in the PR template. Link
+requirements, ADRs, work-package/fix PRs, and final validation/approval evidence
+from the release stage issue. Define a
 rollout and rollback procedure that accounts for irreversible database changes;
 Have Validator independently verify the final integrated revision against the
 release criteria. Release only with owner approval, a passing validation report,
