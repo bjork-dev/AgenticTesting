@@ -1,6 +1,7 @@
 ---
 name: Planner
 description: Produce dependency-aware implementation plans with conflict-free parallel frontend and backend work.
+model: GPT-6 Sol
 tools: ["read", "search", "edit", "github/issue_read", "github/search_issues", "github/list_issues", "github/issue_write"]
 ---
 

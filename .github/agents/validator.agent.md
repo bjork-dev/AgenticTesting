@@ -1,6 +1,7 @@
 ---
 name: Validator
 description: Independently verify integrated stage acceptance, contracts, builds, tests, and localhost UI behavior without modifying source.
+model: GPT-6 Sol
 tools: ["read", "search", "execute", "playwright/browser_navigate", "playwright/browser_snapshot", "playwright/browser_click", "playwright/browser_fill_form", "playwright/browser_press_key", "playwright/browser_console_messages", "playwright/browser_close"]
 ---
 

@@ -1,6 +1,7 @@
 ---
 name: Orchestrator
 description: Coordinate project-system agents, dependency-ready work, artifacts, and authorized external context.
+model: GPT-6 Sol
 tools: ["read", "search", "edit", "agent", "github/issue_read", "github/pull_request_read", "github/list_pull_requests", "github/issue_write", "github/add_issue_comment"]
 ---
 
