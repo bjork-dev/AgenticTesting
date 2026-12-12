@@ -12,57 +12,77 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  detect:
-    name: Detect application scaffolds
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      backend: ${{ steps.scaffolds.outputs.backend }}
-      frontend: ${{ steps.scaffolds.outputs.frontend }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Report bootstrap state
-        id: scaffolds
-        shell: bash
-        run: |
-          for component in backend frontend; do
-            if [[ -d "$component" ]]; then
-              echo "$component=true" >> "$GITHUB_OUTPUT"
-              echo "- $component: scaffold present; build and tests required." >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "$component=false" >> "$GITHUB_OUTPUT"
-              echo "::notice::$component is not scaffolded; its job will be skipped (not application validation)."
-              echo "- $component: not scaffolded; build/tests skipped, not validated." >> "$GITHUB_STEP_SUMMARY"
-            fi
-          done
-
   backend:
-    name: Backend build and test
-    needs: detect
-    if: needs.detect.outputs.backend == 'true'
+    name: Backend build, migration, smoke test, and unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Require solution and test project
+      - name: Require backend solution and test project
         run: |
           test -f backend/ProjectSystem.slnx
           test -f backend/tests/ProjectSystem.Tests/ProjectSystem.Tests.csproj
+          test -f backend/src/ProjectSystem.Infrastructure/Persistence/Migrations/*_InitialCreate.cs
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.405'
+      - run: dotnet tool restore --tool-manifest backend/dotnet-tools.json
       - run: dotnet restore backend/ProjectSystem.slnx
       - run: dotnet build backend/ProjectSystem.slnx --configuration Release --no-restore
-      - run: dotnet test backend/tests/ProjectSystem.Tests/ProjectSystem.Tests.csproj --configuration Release --no-build --no-restore
+      - name: Start disposable SQL Server
+        shell: bash
+        run: |
+          password="$(openssl rand -hex 24)Aa1!"
+          echo "::add-mask::$password"
+          echo "ConnectionStrings__ProjectSystem=Server=localhost,1433;Database=ProjectSystem;User Id=sa;Password=$password;Encrypt=False;TrustServerCertificate=True" >> "$GITHUB_ENV"
+          docker run --detach --rm --name project-system-sql-ci \
+            --publish 127.0.0.1:1433:1433 \
+            --env ACCEPT_EULA=Y \
+            --env "MSSQL_SA_PASSWORD=$password" \
+            mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
+          for attempt in $(seq 1 60); do
+            if docker logs project-system-sql-ci 2>&1 | grep -q 'SQL Server is now ready for client connections'; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs project-system-sql-ci
+          exit 1
+      - name: Apply database migrations
+        run: |
+          cd backend
+          dotnet tool run dotnet-ef database update \
+            --project src/ProjectSystem.Infrastructure \
+            --startup-project src/ProjectSystem.Api \
+            --context ProjectSystemDbContext
+      - name: Run backend tests
+        run: dotnet test backend/tests/ProjectSystem.Tests/ProjectSystem.Tests.csproj --configuration Release --no-build --no-restore
+      - name: Smoke test live API and SQL readiness
+        shell: bash
+        run: |
+          dotnet run --no-build --no-launch-profile --project backend/src/ProjectSystem.Api > "$RUNNER_TEMP/project-system-api.log" 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:5000/health/live >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          if ! curl --fail --silent http://127.0.0.1:5000/health/live >/dev/null; then
+            cat "$RUNNER_TEMP/project-system-api.log"
+            exit 1
+          fi
+          curl --fail --silent http://127.0.0.1:5000/api/v1/health/ready | grep -q '"status":"ready"'
+          curl --fail --silent http://127.0.0.1:5000/api/v1/projects | grep -q '"items":'
+      - name: Stop disposable SQL Server
+        if: always()
+        run: docker stop project-system-sql-ci || true
 
   frontend:
     name: Frontend build and test
-    needs: detect
-    if: needs.detect.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -72,16 +92,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Require manifest, lockfile, and scripts
+      - name: Require pinned manifest, lockfile, and scripts
         run: |
           test -f package.json
           test -f package-lock.json
           node -e 'const p = require("./package.json"); for (const s of ["build", "test"]) { if (typeof p.scripts?.[s] !== "string" || !p.scripts[s].trim()) throw new Error(`Missing ${s} script`); }'
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '24.24.0'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - run: npm install --global npm@11.20.0
       - run: npm ci
       - run: npm run build -- --configuration production
       - run: npm test -- --watch=false

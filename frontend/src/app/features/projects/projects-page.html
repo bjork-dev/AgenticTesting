@@ -1,0 +1,147 @@
+<div class="workspace">
+  <header class="topbar">
+    <a class="brand" routerLink="/projects" aria-label="Project Desk home">
+      <span>Project Desk</span>
+    </a>
+    <span class="local-label"><span class="local-dot"></span> Personal workspace</span>
+  </header>
+
+  <main class="content">
+    <section aria-labelledby="page-title">
+      <div class="page-heading">
+        <div>
+          <h1 id="page-title">Projects</h1>
+          <p class="subtitle">Keep your plans, effort, and delivery in one place.</p>
+        </div>
+        <button
+          z-button
+          zType="outline"
+          class="refresh-button"
+          type="button"
+          (click)="refresh()"
+          [zDisabled]="isLoading()"
+        >
+          <span aria-hidden="true">↻</span>
+          Refresh
+        </button>
+      </div>
+
+      <section class="project-panel" aria-labelledby="project-list-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="project-list-title">All projects</h2>
+            <p>Project schedules and daily capacity</p>
+          </div>
+          <div class="source-switch" role="group" aria-label="Project data source">
+            <button
+              type="button"
+              [class.selected]="mode() === 'mock'"
+              [attr.aria-pressed]="mode() === 'mock'"
+              (click)="setMode('mock')"
+            >
+              Demo
+            </button>
+            <button
+              type="button"
+              [class.selected]="mode() === 'live'"
+              [attr.aria-pressed]="mode() === 'live'"
+              (click)="setMode('live')"
+            >
+              Local API
+            </button>
+          </div>
+        </div>
+
+        <p class="live-status" role="status" aria-live="polite">
+          @if (isLoading()) {
+            Loading projects…
+          } @else if (errorMessage()) {
+            {{ errorMessage() }}
+          } @else {
+            {{ projects().length }} {{ projects().length === 1 ? 'project' : 'projects' }}
+            @if (mode() === 'mock') {
+              · Demo data
+            }
+          }
+        </p>
+
+        @if (errorMessage()) {
+          <div class="error-state" role="alert">
+            <span class="error-icon" aria-hidden="true">!</span>
+            <div>
+              <h3>Unable to show projects</h3>
+              <p>{{ errorMessage() }}</p>
+            </div>
+            <button type="button" class="retry-button" (click)="refresh()">Try again</button>
+          </div>
+        } @else if (!isLoading() && projects().length === 0) {
+          <div class="empty-state">
+            <span class="empty-icon" aria-hidden="true">◇</span>
+            <h3>No projects yet</h3>
+            <p>Projects will appear here when they are available in your workspace.</p>
+          </div>
+        } @else {
+          <div
+            class="table-scroll"
+            role="region"
+            aria-labelledby="project-list-title"
+            tabindex="0"
+            [attr.aria-busy]="isLoading()"
+          >
+            <table>
+              <caption class="sr-only">
+                Projects with their status, daily capacity, work calendar, and last update.
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Project</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Daily capacity</th>
+                  <th scope="col">Work calendar</th>
+                  <th scope="col">Last updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (project of projects(); track project.id) {
+                  <tr>
+                    <th scope="row">
+                      <span class="project-name">{{ project.name }}</span>
+                      <span class="project-description">{{ project.description }}</span>
+                    </th>
+                    <td>
+                      <span class="status-pill" [class.archived]="project.status === 'archived'">{{
+                        project.status
+                      }}</span>
+                    </td>
+                    <td>
+                      {{ project.capacityHoursPerWorkingDay }} <span class="muted">hours</span>
+                    </td>
+                    <td>{{ project.workingCalendar.timeZone }}</td>
+                    <td>{{ project.updatedAt | date: 'mediumDate' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (nextCursor()) {
+            <div class="load-more">
+              <button
+                type="button"
+                class="retry-button"
+                [disabled]="isLoading()"
+                (click)="loadMore()"
+              >
+                Load more
+              </button>
+            </div>
+          }
+        }
+      </section>
+    </section>
+  </main>
+
+  <footer class="mt-8 flex justify-between gap-4 text-xs text-muted-foreground">
+    <span>Project Desk</span>
+    <span>Data stays on this device</span>
+  </footer>
+</div>
