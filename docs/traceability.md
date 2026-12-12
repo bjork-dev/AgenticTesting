@@ -74,9 +74,10 @@ than treating an empty search as proof that creation did not succeed.
    ADRs, and packages that are only partially implemented.
 5. Developers record actual verification evidence in the PR. Orchestrator links
    the PR from the work-package issue and records handoffs and material changes.
-   After merge, Orchestrator reconciles each linked package issue: mark it
-   integrated and close it when all package acceptance criteria are complete;
-   otherwise keep it open and record the remaining work and current status.
+  After merge, Orchestrator reconciles each linked package issue: mark it
+  integrated and close it when all package acceptance criteria are complete;
+  otherwise keep it open, reopening it if the merge auto-closed it, and record
+  the remaining work and current status.
 6. Validator checks the exact integrated revision. Orchestrator publishes its
    report on the stage issue and links it from related packages/PRs. Failed
    criteria produce linked remediation issues; fixes get their own PR evidence.
