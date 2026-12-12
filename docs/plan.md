@@ -105,7 +105,7 @@ credentials, not wildcard permissions or shell bypasses.
 | --- | --- | --- | --- |
 | F0: decisions and contracts | Planner + orchestrator | None | Approved scope, access model, architecture boundaries, SQL Server provisioning, API contract, examples, work packages |
 | B0: backend scaffold | Backend | F0 | Domain/API/infrastructure projects, first vertical slice, EF SQL Server configuration/migration, test project, health endpoint, error handling |
-| U0: frontend scaffold | Frontend | F0 | Angular app, signal-state conventions, ZardUI/Tailwind setup, routes, typed API boundary, real API smoke flow, mock fixtures, build/test scripts |
+| U0: frontend scaffold | Frontend | F0 | Angular app, signal-state conventions, ZardUI/Tailwind setup, routes, typed API boundary, contract-mocked smoke flow, mock fixtures, build/test scripts |
 | V0: walking-skeleton validation | Validator | B0, U0 | Real frontend/API/SQL Server smoke flow, application CI executed, bootstrap detection removed |
 | B1: administration API | Backend | V0 | Project/task/tag persistence, dependencies, actuals, estimate revisions |
 | U1: administration UI | Frontend | V0 | Project/task forms, tags, dependencies, estimates, actuals using mocks |
