@@ -1,5 +1,147 @@
 # AgenticTesting
 
-## Sample text
+> Project README template and implementation blueprint. Replace the working name,
+> example paths, and setup details as implementation progresses.
 
-Welcome to AgenticTesting! This repository is a place to explore and test agent-driven workflows. Use this README to introduce the project, explain how to get started, and share useful examples.
+## Project system
+
+A general-purpose system for creating, administering, and forecasting projects.
+Software delivery is the initial use case, but projects, tasks, and metadata must
+not depend on software-specific concepts.
+
+**Status:** planning only; no backend or frontend has been scaffolded.
+See [the implementation plan](docs/plan.md) for milestones and parallel work.
+
+## Goals
+
+- Manage projects, tasks, dependencies, status, metadata tags, and capacity.
+- Estimate remaining effort and forecast delivery dates with uncertainty.
+- Observe how forecasts change over time as scope, estimates, and actuals change.
+- Suggest estimates using similar completed tasks and their metadata.
+- Explain suggestions and forecasts rather than presenting false precision.
+
+The MVP supports a personal workspace. Multi-user collaboration, external issue
+tracker synchronization, billing, and automatic machine-learning training are
+outside the MVP.
+
+## Planned technology
+
+| Area | Technology |
+| --- | --- |
+| Backend | C#, ASP.NET Core on .NET 10 LTS |
+| Frontend | Supported stable Angular, TypeScript strict mode, Node.js 24 LTS |
+| Persistence | EF Core; confirm database during foundation planning |
+| API contract | Versioned OpenAPI contract |
+| Verification | .NET test project; Angular CLI with Vitest |
+| CI | GitHub Actions, independent backend and frontend jobs |
+
+Pin the Angular version, SDK patch, and package versions when scaffolding; commit
+the npm lockfile. Choose a database and access model before implementing storage.
+
+## Core concepts
+
+**Projects** group tasks and define a working calendar and available capacity.
+**Tasks** carry status, dependencies, tags, estimate revisions, and actual effort.
+**Tags** describe comparable work (for example activity, domain, complexity, or
+delivery channel), without assuming that every project is software.
+
+Effort is measured in hours, not elapsed calendar time. Delivery forecasts apply
+capacity, dependencies, and non-working days to remaining effort. Forecast
+snapshots preserve the inputs and algorithm version, allowing users to see why
+the expected delivery date changed.
+
+Historical suggestions use eligible completed tasks and actual effort, show
+sample size and dispersion, and remain manually overridable. With insufficient
+history, the system states that it cannot suggest an estimate.
+
+## Planned repository layout
+
+```text
+backend/
+  ProjectSystem.slnx
+  src/ProjectSystem.Api/
+  tests/ProjectSystem.Tests/
+frontend/
+  package.json
+  package-lock.json
+docs/
+  plan.md
+  contracts/                 # OpenAPI contract created in the foundation phase
+.github/
+  agents/
+  workflows/
+  pull_request_template.md
+```
+
+## Getting started
+
+The following commands become usable after the foundation milestone creates the
+application. They are not installation instructions for an existing application.
+
+Prerequisites: .NET 10 SDK, Node.js 24, npm, and the selected database (if required).
+
+```bash
+dotnet restore backend/ProjectSystem.slnx
+dotnet run --project backend/src/ProjectSystem.Api
+```
+
+In another terminal:
+
+```bash
+cd frontend
+npm ci
+npm start
+```
+
+Before marking this section ready, document the actual local URLs, database
+initialization/migration commands, configuration keys, and authentication setup.
+Keep secrets outside the repository; provide sanitized configuration examples.
+
+## Build and test
+
+After scaffolding:
+
+```bash
+dotnet build backend/ProjectSystem.slnx --configuration Release
+dotnet test backend/ProjectSystem.slnx --configuration Release --no-build
+cd frontend
+npm ci
+npm run build -- --configuration production
+npm test -- --watch=false
+```
+
+The PR workflow runs on PR creation, reopening, and new commits. New runs cancel
+older runs for the same PR. During this planning-only stage it reports missing
+application directories and skips their jobs; **this is not application
+validation**. Once a directory exists, its job requires the planned scaffold and
+tests and fails for missing files. Do not treat a skipped job as release evidence.
+
+## Agent collaboration
+
+| Agent | Responsibility | Tool allowlist |
+| --- | --- | --- |
+| [Orchestrator](.github/agents/orchestrator.agent.md) | Coordinate assignments, handoffs, and external context | Read, search, edit, delegate; selected read-only GitHub tools |
+| [Planner](.github/agents/planner.agent.md) | Dependency-aware plans and exclusive file ownership | Read, search, edit |
+| [Frontend developer](.github/agents/frontend-dev.agent.md) | Angular UI, accessibility, frontend tests | Read, search, edit, execute |
+| [Backend developer](.github/agents/backend-dev.agent.md) | C#, API, persistence, backend tests | Read, search, edit, execute |
+
+No agent gets wildcard tool access or external write tools. The orchestrator
+requests narrowly scoped integrations only when a task requires them. Developer
+shell access is for local builds and tests, not deployment or remote writes.
+File ownership and command restrictions are instructions, **not a sandbox**;
+enforce isolation, credential scope, and approval controls in the agent host.
+
+The planner freezes contracts first and assigns separate backend and frontend
+files. Developers work against the same contract in parallel; shared-file changes
+return to the planner/orchestrator for a coordinated handoff.
+
+## Contribution and SDLC
+
+Use the [PR template](.github/pull_request_template.md) to record requirements,
+design decisions, verification, operational impact, and rollout/rollback.
+Keep changes scoped to one planned work package. Do not merge unresolved contract
+changes or claim tests passed when they were skipped.
+
+## License
+
+To be selected by the project owner before distribution.

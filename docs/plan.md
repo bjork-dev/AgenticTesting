@@ -1,0 +1,206 @@
+# Project system implementation plan
+
+## Outcome and scope
+
+Deliver a general-purpose personal project administration system with a C# /
+ASP.NET Core backend and Angular frontend. Users can estimate delivery effort,
+observe delivery forecasts over time, and get explainable estimate suggestions
+from similarly tagged completed tasks.
+
+This is a plan, not an implemented application. Phase estimates are intentionally
+not invented: size each work package after discovery and revise it using actuals.
+Multi-user collaboration, external tracker synchronization, billing, and trained
+ML models are deferred.
+
+## Foundation decisions
+
+The orchestrator records owner-approved decisions before implementation:
+
+| Decision | Proposed starting point | Gate |
+| --- | --- | --- |
+| Runtime | .NET 10 LTS, Node.js 24 LTS, supported stable Angular | Pin exact versions and verify compatibility |
+| Storage | EF Core; SQLite for local personal use | Confirm hosting, backup, concurrency, and whether PostgreSQL is needed instead |
+| Access | Single personal workspace | Define authentication before network exposure; never assume an unauthenticated public API |
+| Estimation | Hours of effort with optimistic, likely, and pessimistic inputs | Define remaining effort separately from original total and actuals |
+| Forecasting | Calendar/capacity-aware simulation | Agree initial scheduling policy, uncertainty model, and percentile presentation |
+| Tags | User-managed normalized key/value metadata | Define eligibility, comparison weights, and workspace isolation |
+
+## Domain and behavioral contracts
+
+- Project: identity, name, description, status, calendar, capacity, archive state.
+- Task: project, title, description, status, dependencies, tags, estimate revisions,
+  actual-effort entries, completion timestamp, and archive state.
+- Estimate revision: optimistic/likely/pessimistic hours, reason, author/source,
+  timestamp, and manually accepted or overridden suggestion reference.
+- Forecast snapshot: input revision, capture time, algorithm version, random seed,
+  scope, remaining effort, assumptions, and P50/P80/P95 finish dates.
+- Historical suggestion: eligible task references, similarity scores, sample
+  size, effort distribution, explanation, and insufficient-data state.
+
+Reject negative/non-finite effort, unordered three-point estimates, dependency
+cycles, cross-project dependencies in the MVP, invalid status transitions, and
+zero/invalid capacity. Define optimistic concurrency to reject stale writes.
+Actual effort is append-only or corrected through an auditable adjustment.
+Revisions and snapshots must not be overwritten when current data changes.
+
+Keep effort and duration distinct. Completed tasks contribute actual effort to
+history and no remaining effort to the current forecast. In-progress tasks use an
+explicit revised remaining estimate; do not silently subtract actuals from an
+estimate that already describes remaining work.
+
+## Parallel development protocol
+
+1. Planner produces dependency-linked work packages with requirement, acceptance
+   criteria, owned paths, inputs, outputs, and verification commands.
+2. Orchestrator assigns one owner per shared artifact, records blocking decisions,
+   and schedules only dependency-ready packages.
+3. Foundation owner publishes `docs/contracts/openapi.yaml`, including DTOs,
+   examples, errors, pagination, concurrency, and timestamp/unit conventions.
+   Frontend and backend developers approve the contract before parallel work.
+4. Backend owns `backend/**`; frontend owns `frontend/**`. Frontend uses local mock
+   fixtures based on the contract while API implementation proceeds.
+5. Planner owns `docs/plan.md`; orchestrator coordinates shared documentation,
+   contracts, and `.github/**`. Developers propose shared changes rather than
+   modifying those files concurrently.
+6. A breaking contract change pauses dependent work, gets a versioned contract
+   update, and creates explicit follow-up packages for both developers.
+7. Integration starts only when both sides meet the same acceptance criteria.
+
+Separate working copies/branches should be used by the execution host for
+concurrent agents; path ownership alone does not prevent checkout or process
+conflicts. Do not let two agents modify the same lockfile, migration, contract, or
+generated client. If a frontend client is generated, the frontend owner alone
+generates and commits it from the frozen contract.
+
+External issue/PR context is read-only by default. An external write or additional
+connector requires owner authorization and a narrowly scoped host credential.
+The orchestrator tracks external identifiers and reports failures explicitly.
+
+## Milestones and dependency graph
+
+| Package | Owner | Depends on | Output / acceptance |
+| --- | --- | --- | --- |
+| F0: decisions and contracts | Planner + orchestrator | None | Approved scope, access model, database, API contract, examples, work packages |
+| B0: backend scaffold | Backend | F0 | Solution, API, test project, configuration, health endpoint, error handling |
+| U0: frontend scaffold | Frontend | F0 | Angular app, routes, typed API boundary, mock fixtures, build/test scripts |
+| B1: administration API | Backend | B0 | Project/task/tag persistence, dependencies, actuals, estimate revisions |
+| U1: administration UI | Frontend | U0 | Project/task forms, tags, dependencies, estimates, actuals using mocks |
+| I1: administration integration | Both, disjoint paths | B1, U1 | End-to-end administration against real API |
+| B2: forecasting engine/API | Backend | B1 | Validated scheduling, persisted forecast snapshots and history endpoints |
+| U2: forecast UI | Frontend | U1 | Current forecast, uncertainty, trend chart, assumption/scope annotations |
+| I2: forecast integration | Both, disjoint paths | I1, B2, U2 | Forecast changes remain explainable and historical snapshots immutable |
+| B3: similarity suggestions | Backend | B1 | Deterministic tag-based baseline, eligible history query, explanation API |
+| U3: suggestions UI | Frontend | U2 | Sample/explanation view, insufficient-data state, accept/override flow |
+| I3: suggestion integration | Both, disjoint paths | I2, B3, U3 | Suggestion acceptance creates an auditable estimate revision |
+| R0: release readiness | Orchestrator + developers | I3 | Access, backup/restore, operational docs, verification and rollout approval |
+
+B0/U0, B1/U1, and B2/U2 run in parallel. B3 can proceed alongside B2 after B1;
+the backend developer must split them into exclusive files and separate workers
+only if additional backend capacity is explicitly available. With the requested
+single backend developer, schedule those packages sequentially rather than
+claiming extra parallel capacity. Integration changes retain path ownership.
+
+### F0: foundation
+
+Publish the contract before implementation, covering projects, tasks, tags,
+dependencies, effort entries, estimate revisions, forecast creation/history, and
+suggestions. Include validation and insufficient-data examples.
+
+Plan feature boundaries in the backend and Angular route/feature boundaries in
+the frontend. Define migration ownership, test data, authentication/authorization,
+logging redaction, and API versioning. Complete the README's actual setup details
+when B0/U0 become runnable.
+
+### B0/U0 and B1/U1: administration
+
+Create `backend/ProjectSystem.slnx`, `backend/src/ProjectSystem.Api`, and
+`backend/tests/ProjectSystem.Tests/ProjectSystem.Tests.csproj`. The test project
+must be included in the solution so solution builds also build its tests.
+Use ASP.NET Core validation, Problem Details, dependency injection, cancellation,
+structured logging, and EF Core migrations.
+
+Create the Angular app in `frontend/`, pin dependencies, commit
+`package-lock.json`, and provide `start`, `build`, and `test` scripts. Use the
+Angular CLI Vitest runner, with non-watch tests runnable without a browser service.
+Use standalone components, strict types, accessible forms, and explicit
+loading/empty/error states.
+
+Implement project/task administration, tag assignment, dependency editing,
+estimate revisions, actual effort recording, completion, and archival. Preserve
+historical data when archiving. Agree deletion/retention behavior before adding
+destructive operations.
+
+### B2/U2: forecasting and observable history
+
+Start with a transparent three-point baseline: expected effort is
+`(optimistic + 4 * likely + pessimistic) / 6`. Do not equate that scalar with a
+delivery date or claim it supplies confidence percentiles.
+
+Choose and document a bounded effort distribution (initial proposal: triangular
+using the three inputs), then simulate dependency-ready scheduling against
+capacity and working calendars. PERT expectation and triangular simulation mean
+are different; label them separately rather than mixing them. Document the MVP
+assumption that effort samples are independent and its limitations.
+
+Use deterministic seeds for replay, a bounded configurable sample count, and an
+explicit resource allocation policy to prevent simultaneous tasks from
+double-booking capacity. Define partial working days and timezone handling.
+Persist snapshots after material estimate/scope/capacity changes and on explicit
+refresh; make retries idempotent and do not overwrite old snapshots.
+
+Show forecast percentiles and a time-series of snapshots. Annotate changes in
+scope, capacity, estimates, and actuals; these are product forecast history, not
+just infrastructure telemetry. Separately add structured logs, health checks,
+and timing/failure metrics without logging sensitive task descriptions.
+
+### B3/U3: historical suggestions
+
+Use completed tasks in the same workspace with positive, recorded actual effort.
+Exclude the target task, incomplete tasks, and records that violate the selected
+data-quality/retention policy. Capture tag metadata at completion so later tag
+edits do not silently rewrite historical comparisons.
+
+Begin with an explainable weighted tag-overlap baseline, not a trained model.
+Set minimum similarity and sample-size thresholds during F0; return a named
+insufficient-data result when they are not met. Show matched tasks, weights,
+median actual effort, spread, sample count, and applicable limitations.
+
+Suggestions never mutate an estimate without user acceptance. Acceptance and
+manual overrides create revisions with provenance. Backtest chronologically:
+each prediction may only use history available at that time. Compare median
+absolute error and interval coverage to a simple historical-median baseline;
+avoid percentage-error division by zero. Do not claim accuracy before measuring.
+
+## Verification and CI
+
+The planning PR adds CI wiring, not an application scaffold. The workflow reports
+absent application directories and skips those jobs. Once `backend/` or
+`frontend/` exists, missing required solution/test/manifest files are errors.
+Both jobs must execute successfully before application release; remove bootstrap
+detection once both scaffolds exist so directory deletion cannot bypass checks.
+
+| Area | Focused evidence required |
+| --- | --- |
+| Administration | Validation, persistence, stale writes, status transitions, cycles, archival/history |
+| Forecasting | Known dependency schedules, shared-capacity limits, calendars/timezones, deterministic replay, immutable snapshots, percentile ordering |
+| Suggestions | Eligibility, tag matching, thresholds, no-history result, historical leakage exclusion, accept/override provenance |
+| Frontend | Form validation, error/loading/empty states, accessible keyboard flow, forecast/suggestion rendering |
+| Integration | Real API CRUD, estimate revision to snapshot, actuals to eligible history, contract/error compatibility |
+
+Use .NET unit and API integration tests in the planned test project; Angular
+component/service tests in the app. Add a small end-to-end smoke suite during
+integration and document its runner then; do not invent passing evidence now.
+
+GitHub Actions uses `pull_request` with `opened`, `synchronize`, and `reopened`,
+read-only repository permissions, and per-PR cancellation. Backend and frontend
+build/test jobs are independent. Never use `pull_request_target` to execute
+untrusted PR code or give CI deployment credentials.
+
+## Release gate
+
+Confirm MVP acceptance with a representative non-software project as well as a
+software project. Verify the configured access model, migrations, backup and
+restore, retention, configuration/secrets documentation, and forecast limitations.
+Record build/test evidence and unresolved risks in the PR template. Define a
+rollout and rollback procedure that accounts for irreversible database changes;
+release only with owner approval and no bootstrap-skipped application checks.
