@@ -112,6 +112,24 @@ public sealed class ProjectDomainTests
     }
 
     [Fact]
+    public void Project_Create_WindowsTimezoneId_ThrowsArgumentException()
+    {
+        var calendar = WorkingCalendar.Weekdays("Pacific Standard Time");
+
+        Assert.Throws<ArgumentException>(() => Create(calendar: calendar));
+    }
+
+    [Fact]
+    public void Project_Create_IanaTimezone_AcceptsTimezone()
+    {
+        var calendar = WorkingCalendar.Weekdays("America/Los_Angeles");
+
+        var project = Create(calendar: calendar);
+
+        Assert.Equal("America/Los_Angeles", project.WorkingCalendar.TimeZone);
+    }
+
+    [Fact]
     public void Project_Create_NullCalendar_ThrowsArgumentNullException()
     {
         Assert.Throws<ArgumentNullException>(() => Project.Create(

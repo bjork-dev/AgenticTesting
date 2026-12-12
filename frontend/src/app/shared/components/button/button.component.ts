@@ -6,6 +6,7 @@ import {
   type OnDestroy,
   ElementRef,
   inject,
+  HostListener,
   input,
   signal,
   ViewEncapsulation,
@@ -65,6 +66,7 @@ export class ZardButtonComponent implements OnDestroy {
   readonly iconOnly = this.iconOnlyState.asReadonly();
 
   private _mutationObserver: MutationObserver | null = null;
+  private spaceKeyPressed = false;
 
   constructor() {
     afterNextRender(() => {
@@ -76,7 +78,7 @@ export class ZardButtonComponent implements OnDestroy {
         const el = this.elementRef.nativeElement;
         const hasIcon = el.querySelector('ng-icon') !== null;
         const children = Array.from<Node>(el.childNodes);
-        const hasText = children.some(node => {
+        const hasText = children.some((node) => {
           if (node.nodeType === 3) {
             return node.textContent?.trim() !== '';
           }
@@ -110,6 +112,57 @@ export class ZardButtonComponent implements OnDestroy {
     }
   }
 
+  @HostListener('keydown', ['$event'])
+  private handleKeydown(event: KeyboardEvent): void {
+    if (!this.isKeyboardButtonHost()) {
+      return;
+    }
+
+    if (event.key !== 'Enter' && event.key !== ' ') {
+      return;
+    }
+
+    if (this.zDisabled()) {
+      event.preventDefault();
+      return;
+    }
+
+    const host = this.elementRef.nativeElement;
+    if (event.key === 'Enter') {
+      if (host.tagName === 'A' && host.hasAttribute('href')) {
+        return;
+      }
+
+      event.preventDefault();
+      host.click();
+      return;
+    }
+
+    event.preventDefault();
+    if (!event.repeat) {
+      this.spaceKeyPressed = true;
+    }
+  }
+
+  @HostListener('keyup', ['$event'])
+  private handleKeyup(event: KeyboardEvent): void {
+    if (event.key !== ' ' || !this.isKeyboardButtonHost()) {
+      return;
+    }
+
+    event.preventDefault();
+    const shouldActivate = this.spaceKeyPressed && !this.zDisabled();
+    this.spaceKeyPressed = false;
+    if (shouldActivate) {
+      this.elementRef.nativeElement.click();
+    }
+  }
+
+  @HostListener('blur')
+  private handleBlur(): void {
+    this.spaceKeyPressed = false;
+  }
+
   protected readonly classes = computed(() =>
     mergeClasses(
       buttonVariants({
@@ -132,4 +185,8 @@ export class ZardButtonComponent implements OnDestroy {
     }
     return true;
   });
+
+  private isKeyboardButtonHost(): boolean {
+    return this.isNotInsideOfButtonOrLink() && this.elementRef.nativeElement.tagName !== 'BUTTON';
+  }
 }

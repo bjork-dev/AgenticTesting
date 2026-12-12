@@ -62,9 +62,16 @@ public sealed class Project
                 "Project capacity cannot have more than four fractional digits.");
         }
 
+        var timeZoneId = workingCalendar.TimeZone;
+        if (string.IsNullOrWhiteSpace(timeZoneId)
+            || !TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZoneId, out _))
+        {
+            throw new ArgumentException("Working calendar must use a supported IANA timezone.", nameof(workingCalendar));
+        }
+
         try
         {
-            _ = TimeZoneInfo.FindSystemTimeZoneById(workingCalendar.TimeZone);
+            _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
         }
         catch (TimeZoneNotFoundException exception)
         {
