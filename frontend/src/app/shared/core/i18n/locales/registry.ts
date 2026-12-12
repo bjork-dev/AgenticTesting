@@ -23,13 +23,17 @@ export const STANDARD_LOCALES: Record<string, ZardI18nInterface> = {
   pt: pt_BR,
 };
 
+const NORMALIZED_STANDARD_LOCALES = Object.fromEntries(
+  Object.entries(STANDARD_LOCALES).map(([locale, preset]) => [locale.toLowerCase(), preset]),
+) as Record<string, ZardI18nInterface>;
+
 export function getPresetLocale(locale: string): ZardI18nInterface | undefined {
   if (!locale) {
     return undefined;
   }
-  return (
-    STANDARD_LOCALES[locale] ??
-    STANDARD_LOCALES[locale.toLowerCase()] ??
-    STANDARD_LOCALES[locale.split(/[-_]/)[0].toLowerCase()]
-  );
+
+  const normalizedLocale = locale.replace(/_/g, '-').toLowerCase();
+  const language = normalizedLocale.split('-')[0];
+
+  return NORMALIZED_STANDARD_LOCALES[normalizedLocale] ?? NORMALIZED_STANDARD_LOCALES[language];
 }
