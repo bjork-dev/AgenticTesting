@@ -69,10 +69,14 @@ than treating an empty search as proof that creation did not succeed.
    Use assignees only for actual authorized users; do not invent agent usernames.
 4. The developer implements the assigned package in its authorized working copy
    and publishes a bounded PR when the assignment explicitly authorizes it.
-   Link the work package using `Closes #...`; use non-closing links for requirements,
-   stage gates, ADRs, or partially implemented issues.
+   Use `Closes #...` for a work package only when the PR completes all of its
+   acceptance criteria. Use non-closing links for requirements, stage gates,
+   ADRs, and packages that are only partially implemented.
 5. Developers record actual verification evidence in the PR. Orchestrator links
    the PR from the work-package issue and records handoffs and material changes.
+   After merge, Orchestrator reconciles each linked package issue: mark it
+   integrated and close it when all package acceptance criteria are complete;
+   otherwise keep it open and record the remaining work and current status.
 6. Validator checks the exact integrated revision. Orchestrator publishes its
    report on the stage issue and links it from related packages/PRs. Failed
    criteria produce linked remediation issues; fixes get their own PR evidence.
@@ -84,6 +88,9 @@ GitHub may close a work package automatically when its PR merges. That records
 implementation integration, **not stage acceptance**. Keep stage issues open
 until independent validation passes. Reopen or create explicitly linked
 remediation work when defects remain; never erase the original implementation.
+Do not treat every merged PR as completion: a partial PR must not close its
+work-package issue, and a merged package must not close its requirement or stage
+issues.
 
 Track package status in the issue body: proposed, ready, in progress, in review,
 integrated, or blocked. Track stage status separately: pending, validating, pass,
