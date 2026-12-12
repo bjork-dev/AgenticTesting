@@ -62,7 +62,7 @@ jobs:
       - name: Smoke test live API and SQL readiness
         shell: bash
         run: |
-          dotnet run --no-build --no-launch-profile --project backend/src/ProjectSystem.Api > "$RUNNER_TEMP/project-system-api.log" 2>&1 &
+          dotnet run --configuration Release --no-build --no-launch-profile --project backend/src/ProjectSystem.Api > "$RUNNER_TEMP/project-system-api.log" 2>&1 &
           api_pid=$!
           trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do

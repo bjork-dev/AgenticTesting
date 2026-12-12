@@ -35,7 +35,9 @@ export class ZardStringTemplateOutletDirective<T = unknown> implements OnDestroy
   #lastTemplateRef: TemplateRef<void> | null = null;
   #lastContext?: ZardStringTemplateOutletContext;
 
-  readonly zStringTemplateOutletContext = input<ZardStringTemplateOutletContext | undefined>(undefined);
+  readonly zStringTemplateOutletContext = input<ZardStringTemplateOutletContext | undefined>(
+    undefined,
+  );
   readonly zStringTemplateOutlet = input.required<T | TemplateRef<void>>();
 
   #hasContextShapeChanged(context: ZardStringTemplateOutletContext | undefined): boolean {
@@ -77,9 +79,7 @@ export class ZardStringTemplateOutletDirective<T = unknown> implements OnDestroy
     stringTemplateOutletContext: ZardStringTemplateOutletContext | undefined,
   ): void {
     const isTemplate = isTemplateRef(stringTemplateOutlet);
-    if (this.#isFirstChange && !isTemplate) {
-      this.#isFirstChange = false;
-    }
+    this.#isFirstChange = false;
 
     if (stringTemplateOutletContext !== undefined) {
       this.#lastContext = stringTemplateOutletContext;
@@ -93,15 +93,14 @@ export class ZardStringTemplateOutletDirective<T = unknown> implements OnDestroy
     const stringTemplateOutlet = this.zStringTemplateOutlet();
     const stringTemplateOutletContext = this.zStringTemplateOutletContext();
 
-    if (!this.#isFirstChange && isTemplateRef(stringTemplateOutlet)) {
-      this.#isFirstChange = true;
-    }
-
     if (!isTemplateRef(stringTemplateOutlet)) {
       this.context['$implicit'] = stringTemplateOutlet as T;
     }
 
-    const recreateView = this.#shouldViewBeRecreated(stringTemplateOutlet, stringTemplateOutletContext);
+    const recreateView = this.#shouldViewBeRecreated(
+      stringTemplateOutlet,
+      stringTemplateOutletContext,
+    );
     this.#updateTrackingState(stringTemplateOutlet, stringTemplateOutletContext);
 
     if (recreateView) {
@@ -126,7 +125,10 @@ export class ZardStringTemplateOutletDirective<T = unknown> implements OnDestroy
     }
   }
 
-  #updateContext(outlet: TemplateRef<void> | T, context: ZardStringTemplateOutletContext | undefined): void {
+  #updateContext(
+    outlet: TemplateRef<void> | T,
+    context: ZardStringTemplateOutletContext | undefined,
+  ): void {
     const newCtx = isTemplateRef(outlet) ? context : this.context;
     let oldCtx = this.embeddedViewRef?.context;
 
