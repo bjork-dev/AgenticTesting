@@ -116,8 +116,10 @@ thread-safe; never share it between concurrent forecast calculations.
   `decimal(18,4)`); map timestamps to `datetimeoffset` and retain a separate
   timezone/calendar definition for local scheduling.
 - Use SQL Server `rowversion` for optimistic concurrency, not as a timestamp.
-  Expose an opaque version token in the contract and map stale writes to the
-  agreed HTTP conflict response; do not silently overwrite or blindly retry them.
+  Expose an opaque version token in the contract; require `If-Match` on
+  conditional mutations and return HTTP 412 for stale tokens (428 when the
+  required token is missing). Keep domain conflicts separate as HTTP 409; do
+  not silently overwrite or blindly retry stale writes.
 - Retain history on archival; avoid cascading deletion of estimate revisions,
   effort entries, completion metadata, and snapshots.
 - Use transactions for invariant-sensitive multi-row changes. Coordinate every

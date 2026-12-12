@@ -151,6 +151,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
         '428':
           $ref: '#/components/responses/Problem'
         default:
@@ -167,6 +169,8 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '412':
           $ref: '#/components/responses/Problem'
         '428':
           $ref: '#/components/responses/Problem'
@@ -242,6 +246,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
         '428':
           $ref: '#/components/responses/Problem'
         default:
@@ -296,6 +302,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
         '428':
           $ref: '#/components/responses/Problem'
         default:
@@ -313,6 +321,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
         '428':
           $ref: '#/components/responses/Problem'
         default:
@@ -327,7 +337,10 @@ paths:
       summary: Replace a task's dependencies
       description: |
         Dependencies must refer to tasks in the same project. The server checks
-        the project graph revision and rejects cycles atomically.
+        the project graph revision and rejects cycles atomically. If-Match must
+        contain the current project ETag from GET /projects/{projectId}, not the
+        task ETag. On success, the shared project graph revision is advanced
+        atomically with the dependency change.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -361,11 +374,13 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
-          description: Stale project version, cross-project task, or dependency cycle.
+          description: Cross-project dependency or dependency cycle.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
         '428':
           $ref: '#/components/responses/Problem'
         default:
@@ -406,11 +421,13 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
-          description: Invalid status transition or stale version.
+          description: Invalid status transition.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
         '428':
           $ref: '#/components/responses/Problem'
         default:
@@ -443,7 +460,13 @@ paths:
       summary: Add an estimate revision
       description: |
         For an in-progress task the submitted estimate explicitly represents
-        remaining effort. Actual effort is not silently subtracted.
+        remaining effort. Actual effort is not silently subtracted. To record a
+        manual override of an estimate suggestion, include its suggestionId;
+        the server validates that it identifies a currently available
+        suggestion for this task and records the reference on the immutable
+        revision. The response then has source `manualOverride`. Without a
+        suggestionId, the revision has source `manual`. Accepting a suggestion
+        unchanged uses the separate acceptance operation.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -460,6 +483,14 @@ paths:
                   pessimisticHours: 8
                   estimateScope: initialTotal
                   reason: Initial planning estimate.
+              manualOverride:
+                value:
+                  optimisticHours: 2
+                  likelyHours: 5
+                  pessimisticHours: 9
+                  estimateScope: initialTotal
+                  suggestionId: 7dbba5a2-f1da-48b4-9a7d-74bcb0be80e9
+                  reason: Adjusted the suggested likely effort.
       responses:
         '201':
           description: Estimate revision created.
@@ -479,6 +510,12 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          description: The suggestion reference is invalid or is no longer available for this task.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
           $ref: '#/components/responses/Problem'
         '428':
           $ref: '#/components/responses/Problem'
@@ -510,6 +547,11 @@ paths:
       tags: [Estimates]
       operationId: recordActualEffort
       summary: Append actual effort or an auditable correction
+      description: |
+        If-Match must be the current task ETag. Append the entry and recompute
+        aggregate actual effort in one transaction. Reject an adjustment that
+        would make the task's total actual effort negative with 409
+        `actual_effort_total_negative`; a stale ETag returns 412.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -543,6 +585,12 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          description: The adjustment would make total actual effort negative.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
           $ref: '#/components/responses/Problem'
         '428':
           $ref: '#/components/responses/Problem'
@@ -806,6 +854,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
         '428':
           $ref: '#/components/responses/Problem'
         default:
@@ -847,7 +897,10 @@ components:
       name: If-Match
       in: header
       required: true
-      description: Exact opaque ETag from the last read of the resource or project graph.
+      description: |
+        Exact opaque ETag from the last read of the resource, or the project
+        resource for graph mutations. A stale token returns 412; a missing
+        required token returns 428.
       schema:
         type: string
         minLength: 1
@@ -878,11 +931,19 @@ components:
               summary: Mutation rejected because the supplied ETag is stale.
               value:
                 type: about:blank
-                title: Resource version conflict
-                status: 409
+                title: Precondition Failed
+                status: 412
                 code: stale_version
                 detail: Reload the resource and retry with its current ETag.
                 traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00
+            actualEffortWouldBeNegative:
+              summary: Adjustment rejected because it would make total actual effort negative.
+              value:
+                type: about:blank
+                title: Actual effort total cannot be negative
+                status: 409
+                code: actual_effort_total_negative
+                detail: Add work or use a smaller correction amount.
             validation:
               summary: Estimate values are not in ascending order.
               value:
@@ -1202,8 +1263,11 @@ components:
           maxLength: 2000
         source:
           type: string
-          enum: [manual, acceptedSuggestion]
+          enum: [manual, acceptedSuggestion, manualOverride]
         acceptedSuggestionId:
+          type: string
+          format: uuid
+        overriddenSuggestionId:
           type: string
           format: uuid
         createdAt:
@@ -1211,6 +1275,11 @@ components:
       description: |
         Values must satisfy optimisticHours <= likelyHours <= pessimisticHours.
         Revisions are immutable. In-progress tasks use estimateScope remaining.
+        acceptedSuggestionId identifies a suggestion accepted unchanged;
+        overriddenSuggestionId identifies the suggestion whose values were
+        manually overridden. These identifiers are mutually exclusive and
+        correspond to source acceptedSuggestion and manualOverride,
+        respectively.
     CreateEstimateRevision:
       type: object
       additionalProperties: false
@@ -1229,12 +1298,20 @@ components:
         estimateScope:
           type: string
           enum: [initialTotal, remaining]
+        suggestionId:
+          type: string
+          format: uuid
+          description: |
+            Optional suggestion being manually overridden. When supplied, it
+            must identify a currently available suggestion for this task.
         reason:
           type: string
           maxLength: 2000
       description: |
         All hours must be finite and non-negative, and must satisfy
-        optimisticHours <= likelyHours <= pessimisticHours.
+        optimisticHours <= likelyHours <= pessimisticHours. If suggestionId is
+        supplied, the resulting immutable revision records it as
+        overriddenSuggestionId and uses source manualOverride.
     ActualEffortEntry:
       type: object
       additionalProperties: false

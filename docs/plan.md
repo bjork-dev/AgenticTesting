@@ -45,7 +45,9 @@ The orchestrator records owner-approved decisions before implementation:
 
 Reject negative/non-finite effort, unordered three-point estimates, dependency
 cycles, cross-project dependencies in the MVP, invalid status transitions, and
-zero/invalid capacity. Define optimistic concurrency to reject stale writes.
+zero/invalid capacity. Require `If-Match` for conditional mutations and reject
+stale writes with HTTP 412 (HTTP 428 when the token is missing), reserving HTTP
+409 for domain conflicts.
 Actual effort is append-only or corrected through an auditable adjustment.
 Revisions and snapshots must not be overwritten when current data changes.
 
