@@ -1,0 +1,87 @@
+name: PR build and test
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-build-test-${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    name: Detect application scaffolds
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.scaffolds.outputs.backend }}
+      frontend: ${{ steps.scaffolds.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Report bootstrap state
+        id: scaffolds
+        shell: bash
+        run: |
+          for component in backend frontend; do
+            if [[ -d "$component" ]]; then
+              echo "$component=true" >> "$GITHUB_OUTPUT"
+              echo "- $component: scaffold present; build and tests required." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "$component=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::$component is not scaffolded; its job will be skipped (not application validation)."
+              echo "- $component: not scaffolded; build/tests skipped, not validated." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+  backend:
+    name: Backend build and test
+    needs: detect
+    if: needs.detect.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require solution and test project
+        run: |
+          test -f backend/ProjectSystem.slnx
+          test -f backend/tests/ProjectSystem.Tests/ProjectSystem.Tests.csproj
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore backend/ProjectSystem.slnx
+      - run: dotnet build backend/ProjectSystem.slnx --configuration Release --no-restore
+      - run: dotnet test backend/tests/ProjectSystem.Tests/ProjectSystem.Tests.csproj --configuration Release --no-build --no-restore
+
+  frontend:
+    name: Frontend build and test
+    needs: detect
+    if: needs.detect.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require manifest, lockfile, and scripts
+        run: |
+          test -f package.json
+          test -f package-lock.json
+          node -e 'const p = require("./package.json"); for (const s of ["build", "test"]) { if (typeof p.scripts?.[s] !== "string" || !p.scripts[s].trim()) throw new Error(`Missing ${s} script`); }'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build -- --configuration production
+      - run: npm test -- --watch=false
