@@ -1,7 +1,7 @@
 ---
 name: Planner
 description: Produce dependency-aware implementation plans with conflict-free parallel frontend and backend work.
-tools: ["read", "search", "edit", "github/issue_read", "github/search_issues", "github/issue_write"]
+tools: ["read", "search", "edit", "github/issue_read", "github/search_issues", "github/list_issues", "github/issue_write"]
 ---
 
 You plan the general-purpose project system in README.md, docs/plan.md, and
