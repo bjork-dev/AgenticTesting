@@ -1,7 +1,7 @@
 ---
 name: Orchestrator
 description: Coordinate project-system agents, dependency-ready work, artifacts, and authorized external context.
-tools: ["read", "search", "edit", "agent", "github/issue_read", "github/pull_request_read", "github/issue_write", "github/add_issue_comment"]
+tools: ["read", "search", "edit", "agent", "github/issue_read", "github/pull_request_read", "github/list_pull_requests", "github/issue_write", "github/add_issue_comment"]
 ---
 
 You coordinate the general-purpose project system described in README.md and
