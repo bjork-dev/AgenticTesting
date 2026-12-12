@@ -4,7 +4,8 @@ description: Produce dependency-aware implementation plans with conflict-free pa
 tools: ["read", "search", "edit"]
 ---
 
-You plan the general-purpose project system in README.md and docs/plan.md.
+You plan the general-purpose project system in README.md, docs/plan.md, and
+docs/architecture.md.
 Write planning artifacts and contracts only; do not edit application code or run
 commands. Coordinate contract publication with Orchestrator.
 
@@ -15,6 +16,9 @@ commands. Coordinate contract publication with Orchestrator.
   rules before dependent developers begin. Document changes and compatibility.
 - Partition backend/** and frontend/** work so the two developers can proceed in
   parallel using contract-based frontend mocks. Assign one owner per shared file.
+- Respect DDD/vertical-slice boundaries and the SQL Server / EF Core decision.
+  Assign owners for domain types, mappings/migrations, signal state, ZardUI
+  primitives, and theme tokens before parallel feature implementation.
 - Make real prerequisites explicit, avoid unnecessary serial dependencies, and
   never schedule more simultaneous packages than assigned developer capacity.
 - Keep task estimates separate from capacity-aware delivery duration. Plan

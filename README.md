@@ -10,7 +10,8 @@ Software delivery is the initial use case, but projects, tasks, and metadata mus
 not depend on software-specific concepts.
 
 **Status:** planning only; no backend or frontend has been scaffolded.
-See [the implementation plan](docs/plan.md) for milestones and parallel work.
+See [the implementation plan](docs/plan.md) for milestones and parallel work,
+and [the architecture](docs/architecture.md) for design boundaries.
 
 ## Goals
 
@@ -28,15 +29,16 @@ outside the MVP.
 
 | Area | Technology |
 | --- | --- |
-| Backend | C#, ASP.NET Core on .NET 10 LTS |
-| Frontend | Supported stable Angular, TypeScript strict mode, Node.js 24 LTS |
-| Persistence | EF Core; confirm database during foundation planning |
+| Backend | C#, ASP.NET Core on .NET 10 LTS, DDD and vertical slices |
+| Frontend | Supported stable Angular, signal-based reactivity, ZardUI, TypeScript strict mode, Node.js 24 LTS |
+| Persistence | EF Core with Microsoft SQL Server (MSSQL) |
 | API contract | Versioned OpenAPI contract |
 | Verification | .NET test project; Angular CLI with Vitest |
 | CI | GitHub Actions, independent backend and frontend jobs |
 
 Pin the Angular version, SDK patch, and package versions when scaffolding; commit
-the npm lockfile. Choose a database and access model before implementing storage.
+the npm lockfile. Verify ZardUI/Angular/Tailwind compatibility, select the SQL
+Server edition/hosting, and define the access model before implementing storage.
 
 ## Core concepts
 
@@ -60,12 +62,15 @@ history, the system states that it cannot suggest an estimate.
 backend/
   ProjectSystem.slnx
   src/ProjectSystem.Api/
+  src/ProjectSystem.Domain/
+  src/ProjectSystem.Infrastructure/
   tests/ProjectSystem.Tests/
 frontend/
   package.json
   package-lock.json
 docs/
   plan.md
+  architecture.md
   contracts/                 # OpenAPI contract created in the foundation phase
 .github/
   agents/
@@ -78,7 +83,8 @@ docs/
 The following commands become usable after the foundation milestone creates the
 application. They are not installation instructions for an existing application.
 
-Prerequisites: .NET 10 SDK, Node.js 24, npm, and the selected database (if required).
+Prerequisites: .NET 10 SDK, Node.js 24, npm, and a provisioned Microsoft SQL Server
+instance. Local and CI database provisioning is defined during scaffolding.
 
 ```bash
 dotnet restore backend/ProjectSystem.slnx
