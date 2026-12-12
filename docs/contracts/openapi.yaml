@@ -1,0 +1,1796 @@
+openapi: 3.1.0
+info:
+  title: Personal Project System API
+  version: 1.0.0
+  summary: Contract for local, single-user project administration and forecasting.
+  license:
+    name: Not yet selected
+  description: |
+    F0 contract baseline. The MVP API is loopback-only and has no authentication;
+    it must not be exposed to a network. All effort values are decimal hours.
+    Timestamps are RFC 3339 instants. Calendar timezones are IANA identifiers.
+security: []
+servers:
+  - url: http://127.0.0.1:5000/api/v1
+    description: Local development only; never bind this API to a network interface.
+tags:
+  - name: Projects
+    description: Project identity, calendar, and archival.
+  - name: Tasks
+    description: Task lifecycle, tags, and dependency graph.
+  - name: Estimates
+    description: Estimate revisions and append-only actual effort.
+  - name: Forecasts
+    description: Immutable delivery forecast snapshots.
+  - name: Suggestions
+    description: Explainable suggestions from eligible completed work.
+paths:
+  /projects:
+    get:
+      tags: [Projects]
+      operationId: listProjects
+      summary: List projects
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of projects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectPage'
+        '400':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Projects]
+      operationId: createProject
+      summary: Create a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProject'
+            examples:
+              personalProject:
+                summary: Create a project using the default weekday schedule.
+                value:
+                  name: Community garden
+                  description: Plan seasonal work and volunteer capacity.
+                  workingCalendar:
+                    timeZone: America/Los_Angeles
+                  capacityHoursPerWorkingDay: 6
+      responses:
+        '201':
+          description: Project created.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+              examples:
+                created:
+                  value:
+                    id: 8f4c8db6-b838-4caf-9ab8-9d6f21e3371c
+                    name: Community garden
+                    description: Plan seasonal work and volunteer capacity.
+                    status: active
+                    workingCalendar:
+                      timeZone: America/Los_Angeles
+                      weeklySchedule:
+                        monday: [{start: '09:00', end: '17:00'}]
+                        tuesday: [{start: '09:00', end: '17:00'}]
+                        wednesday: [{start: '09:00', end: '17:00'}]
+                        thursday: [{start: '09:00', end: '17:00'}]
+                        friday: [{start: '09:00', end: '17:00'}]
+                        saturday: []
+                        sunday: []
+                      excludedDates: []
+                    capacityHoursPerWorkingDay: 6
+                    createdAt: '2026-12-12T09:00:00Z'
+                    updatedAt: '2026-12-12T09:00:00Z'
+        '400':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /projects/{projectId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Projects]
+      operationId: getProject
+      summary: Get a project
+      responses:
+        '200':
+          description: Project details.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '404':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    patch:
+      tags: [Projects]
+      operationId: updateProject
+      summary: Update project details and calendar
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/UpdateProject'
+      responses:
+        '200':
+          description: Project updated.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags: [Projects]
+      operationId: archiveProject
+      summary: Archive a project without deleting its history
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Project archived.
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /projects/{projectId}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Tasks]
+      operationId: listTasks
+      summary: List tasks in a project
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/TaskStatus'
+      responses:
+        '200':
+          description: A page of tasks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskPage'
+        '404':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Tasks]
+      operationId: createTask
+      summary: Create a task
+      description: |
+        The project revision is checked and advanced transactionally so a task
+        creation/dependency update cannot bypass project graph concurrency.
+        If-Match must contain the current project ETag.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTask'
+            examples:
+              firstTask:
+                value:
+                  title: Prepare garden beds
+                  description: Clear and amend the planting area.
+                  tags:
+                    - key: activity
+                      value: preparation
+                  dependsOnTaskIds: []
+      responses:
+        '201':
+          description: Task created.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTask'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /projects/{projectId}/tasks/{taskId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Tasks]
+      operationId: getTask
+      summary: Get a task and current estimate
+      responses:
+        '200':
+          description: Task details.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTask'
+        '404':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    patch:
+      tags: [Tasks]
+      operationId: updateTask
+      summary: Update task details and tags
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/UpdateTask'
+      responses:
+        '200':
+          description: Task updated.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTask'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags: [Tasks]
+      operationId: archiveTask
+      summary: Archive a task without deleting its history
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Task archived.
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /projects/{projectId}/tasks/{taskId}/dependencies:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/TaskId'
+    put:
+      tags: [Tasks]
+      operationId: replaceTaskDependencies
+      summary: Replace a task's dependencies
+      description: |
+        Dependencies must refer to tasks in the same project. The server checks
+        the project graph revision and rejects cycles atomically. If-Match must
+        contain the current project ETag from GET /projects/{projectId}, not the
+        task ETag. On success, the shared project graph revision is advanced
+        atomically with the dependency change.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [dependsOnTaskIds]
+              properties:
+                dependsOnTaskIds:
+                  type: array
+                  uniqueItems: true
+                  maxItems: 500
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Dependencies replaced.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTask'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: Cross-project dependency or dependency cycle.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /projects/{projectId}/tasks/{taskId}/status:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/TaskId'
+    put:
+      tags: [Tasks]
+      operationId: transitionTaskStatus
+      summary: Change a task's status
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status:
+                  $ref: '#/components/schemas/TaskStatus'
+      responses:
+        '200':
+          description: Status changed.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTask'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: Invalid status transition.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /projects/{projectId}/tasks/{taskId}/estimates:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Estimates]
+      operationId: listEstimateRevisions
+      summary: List immutable estimate revisions
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of estimate revisions, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstimateRevisionPage'
+        '404':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Estimates]
+      operationId: createEstimateRevision
+      summary: Add an estimate revision
+      description: |
+        For an in-progress task the submitted estimate explicitly represents
+        remaining effort. Actual effort is not silently subtracted. To record a
+        manual override of an estimate suggestion, include its suggestionId;
+        the server validates that it identifies a currently available
+        suggestion for this task and records the reference on the immutable
+        revision. The response then has source `manualOverride`. Without a
+        suggestionId, the revision has source `manual`. Accepting a suggestion
+        unchanged uses the separate acceptance operation.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEstimateRevision'
+            examples:
+              threePointEstimate:
+                value:
+                  optimisticHours: 2
+                  likelyHours: 4
+                  pessimisticHours: 8
+                  estimateScope: initialTotal
+                  reason: Initial planning estimate.
+              manualOverride:
+                value:
+                  optimisticHours: 2
+                  likelyHours: 5
+                  pessimisticHours: 9
+                  estimateScope: initialTotal
+                  suggestionId: 7dbba5a2-f1da-48b4-9a7d-74bcb0be80e9
+                  reason: Adjusted the suggested likely effort.
+      responses:
+        '201':
+          description: Estimate revision created.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstimateRevision'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: The suggestion reference is invalid or is no longer available for this task.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /projects/{projectId}/tasks/{taskId}/actual-effort:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Estimates]
+      operationId: listActualEffortEntries
+      summary: List append-only actual-effort entries
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of actual-effort entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActualEffortPage'
+        '404':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Estimates]
+      operationId: recordActualEffort
+      summary: Append actual effort or an auditable correction
+      description: |
+        If-Match must be the current task ETag. Append the entry and recompute
+        aggregate actual effort in one transaction. Reject an adjustment that
+        would make the task's total actual effort negative with 409
+        `actual_effort_total_negative`; a stale ETag returns 412.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordActualEffort'
+            examples:
+              workEntry:
+                value:
+                  kind: work
+                  hours: 2.5
+                  occurredAt: '2026-12-12T17:30:00-08:00'
+      responses:
+        '201':
+          description: Actual-effort entry created.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActualEffortEntry'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: The adjustment would make total actual effort negative.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /projects/{projectId}/forecasts:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Forecasts]
+      operationId: listForecasts
+      summary: List immutable forecast snapshots
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of forecast snapshots, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForecastPage'
+        '404':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Forecasts]
+      operationId: createForecast
+      summary: Capture inputs and calculate a forecast
+      description: |
+        The server creates a coherent versioned input snapshot, then simulates
+        outside the database transaction. A selected-task scope includes the
+        transitive prerequisite closure. The response records the generated
+        seed and algorithm version for replay. Completed tasks contribute no
+        remaining effort. Results are immutable; retries with the same
+        idempotency key and same request return the original snapshot; reusing
+        that key with a different request returns 409.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateForecast'
+            examples:
+              allOpenTasks:
+                value:
+                  scope:
+                    kind: allOpenTasks
+      responses:
+        '201':
+          description: Forecast snapshot created.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForecastSnapshot'
+              examples:
+                calculated:
+                  value:
+                    id: 00c52ca0-52db-4eb1-a451-36bd33b66217
+                    projectId: 8f4c8db6-b838-4caf-9ab8-9d6f21e3371c
+                    capturedAt: '2026-12-12T17:30:00Z'
+                    inputRevision: sha256:7d2c0f6af784e265
+                    algorithmVersion: triangular-serial-v1
+                    seed: 493824
+                    sampleCount: 10000
+                    scope:
+                      kind: allOpenTasks
+                    assumptions:
+                      - Independent triangular effort samples per task.
+                      - One dependency-ready task is scheduled at a time.
+                    remainingEffortHours: 24
+                    pertWeightedExpectedEffortHours: 25.3333
+                    sampledMeanEffortHours: 26.8
+                    finishDatePercentiles:
+                      p50: '2027-01-08'
+                      p80: '2027-01-12'
+                      p95: '2027-01-15'
+                    inputSummary:
+                      workingCalendar:
+                        timeZone: America/Los_Angeles
+                        weeklySchedule:
+                          monday: [{start: '09:00', end: '17:00'}]
+                          tuesday: [{start: '09:00', end: '17:00'}]
+                          wednesday: [{start: '09:00', end: '17:00'}]
+                          thursday: [{start: '09:00', end: '17:00'}]
+                          friday: [{start: '09:00', end: '17:00'}]
+                          saturday: []
+                          sunday: []
+                        excludedDates: []
+                      capacityHoursPerWorkingDay: 6
+                      tasks:
+                        - taskId: 6e4cab07-5ab1-48cb-8844-fd7d603ac7c1
+                          taskRevision: '"AQIDBA=="'
+                          status: notStarted
+                          createdAt: '2026-12-10T18:00:00Z'
+                          dependsOnTaskIds: [09c4d2ec-e9fa-4aeb-93f6-36f0d0466d3e]
+                          remainingEstimate:
+                            estimateRevisionId: 96c29ac1-17de-4417-900a-75d401ab62be
+                            optimisticHours: 16
+                            likelyHours: 24
+                            pessimisticHours: 40
+                        - taskId: 09c4d2ec-e9fa-4aeb-93f6-36f0d0466d3e
+                          taskRevision: '"BQUGBw=="'
+                          status: completed
+                          createdAt: '2026-12-09T18:00:00Z'
+                          dependsOnTaskIds: []
+        '200':
+          description: Previously created snapshot returned for an idempotent retry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForecastSnapshot'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '422':
+          description: A scoped open task lacks a valid remaining estimate or schedule input.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /projects/{projectId}/tasks/{taskId}/estimate-suggestion:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Suggestions]
+      operationId: getEstimateSuggestion
+      summary: Explain a tag-based estimate suggestion
+      description: |
+        Suggestions are available only for not-started tasks. The suggested
+        three-point estimate uses eligible actual-effort P25, median, and P75
+        for optimistic, likely, and pessimistic hours respectively.
+      responses:
+        '200':
+          description: A suggestion or an explicit insufficient-data result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstimateSuggestion'
+              examples:
+                available:
+                  value:
+                    id: 1942e3bf-6dc9-45e8-946b-14e1ef1e34d4
+                    status: available
+                    minimumSampleSize: 5
+                    minimumSimilarity: 0.5
+                    eligibleSampleSize: 5
+                    suggestedMedianActualHours: 5
+                    suggestedEstimate:
+                      optimisticHours: 3
+                      likelyHours: 5
+                      pessimisticHours: 8
+                    spreadHours:
+                      p25: 3
+                      p75: 8
+                    matches:
+                      - taskId: 84e4cb61-095e-4d24-8e33-9ef04d490911
+                        similarity: 0.75
+                        actualEffortHours: 5
+                        matchedTags:
+                          - key: activity
+                            value: preparation
+                      - taskId: 94e4cb61-095e-4d24-8e33-9ef04d490912
+                        similarity: 0.75
+                        actualEffortHours: 3
+                        matchedTags:
+                          - key: activity
+                            value: preparation
+                      - taskId: a4e4cb61-095e-4d24-8e33-9ef04d490913
+                        similarity: 0.75
+                        actualEffortHours: 3
+                        matchedTags:
+                          - key: activity
+                            value: preparation
+                      - taskId: b4e4cb61-095e-4d24-8e33-9ef04d490914
+                        similarity: 0.75
+                        actualEffortHours: 8
+                        matchedTags:
+                          - key: activity
+                            value: preparation
+                      - taskId: c4e4cb61-095e-4d24-8e33-9ef04d490915
+                        similarity: 0.75
+                        actualEffortHours: 8
+                        matchedTags:
+                          - key: activity
+                            value: preparation
+                    explanation: Five completed tasks met the similarity threshold.
+                insufficientData:
+                  value:
+                    id: ccb9e791-6fa8-4529-ad5f-42e17e26328a
+                    status: insufficientData
+                    minimumSampleSize: 5
+                    minimumSimilarity: 0.5
+                    eligibleSampleSize: 2
+                    matches: []
+                    explanation: Only two eligible completed tasks met the similarity threshold.
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: The target task is not in the not-started state.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /projects/{projectId}/tasks/{taskId}/estimate-suggestion/accept:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/TaskId'
+    post:
+      tags: [Suggestions]
+      operationId: acceptEstimateSuggestion
+      summary: Accept a suggestion as an auditable estimate revision
+      description: |
+        Creates an immutable estimate revision using the suggestion's eligible
+        actual-effort P25, median, and P75 as optimistic, likely, and pessimistic
+        hours. Only suggestions for not-started tasks can be accepted.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [suggestionId]
+              properties:
+                suggestionId:
+                  type: string
+                  format: uuid
+                reason:
+                  type: string
+                  maxLength: 2000
+      responses:
+        '201':
+          description: An estimate revision linked to the accepted suggestion.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstimateRevision'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+components:
+  parameters:
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Limit:
+      name: limit
+      in: query
+      description: Maximum items in this page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor returned by the preceding page.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 2048
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: |
+        Exact opaque ETag from the last read of the resource, or the project
+        resource for graph mutations. A stale token returns 412; a missing
+        required token returns 428.
+      schema:
+        type: string
+        minLength: 1
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated key scoped to project and forecast request.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+  headers:
+    ETag:
+      description: Opaque version token; clients must return it unchanged in If-Match.
+      schema:
+        type: string
+      example: '"AQIDBA=="'
+  responses:
+    Problem:
+      description: RFC 9457 Problem Details response.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            staleVersion:
+              summary: Mutation rejected because the supplied ETag is stale.
+              value:
+                type: about:blank
+                title: Precondition Failed
+                status: 412
+                code: stale_version
+                detail: Reload the resource and retry with its current ETag.
+                traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00
+            actualEffortWouldBeNegative:
+              summary: Adjustment rejected because it would make total actual effort negative.
+              value:
+                type: about:blank
+                title: Actual effort total cannot be negative
+                status: 409
+                code: actual_effort_total_negative
+                detail: Add work or use a smaller correction amount.
+            validation:
+              summary: Estimate values are not in ascending order.
+              value:
+                type: about:blank
+                title: Request validation failed
+                status: 400
+                code: estimate_order_invalid
+                errors:
+                  optimisticHours:
+                    - Must be less than or equal to likelyHours.
+  schemas:
+    ProjectStatus:
+      type: string
+      enum: [active, archived]
+    TaskStatus:
+      type: string
+      enum: [notStarted, inProgress, completed]
+      description: |
+        Allowed transitions are notStarted -> inProgress/completed and
+        inProgress -> completed. Completed is terminal in the MVP.
+    Tag:
+      type: object
+      additionalProperties: false
+      required: [key, value]
+      properties:
+        key:
+          type: string
+          minLength: 1
+          maxLength: 100
+        value:
+          type: string
+          minLength: 1
+          maxLength: 200
+      description: |
+        Key and value are trimmed and Unicode-normalized before storage.
+        Similarity compares normalized key/value pairs case-insensitively.
+    WorkingInterval:
+      type: object
+      additionalProperties: false
+      required: [start, end]
+      properties:
+        start:
+          type: string
+          pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$'
+          example: '09:00'
+        end:
+          type: string
+          pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$'
+          example: '17:00'
+      description: |
+        Local wall-clock interval in the project's IANA timezone. Start must
+        precede end; intervals for a day must not overlap.
+    WorkingCalendar:
+      type: object
+      additionalProperties: false
+      required: [timeZone, weeklySchedule, excludedDates]
+      properties:
+        timeZone:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: America/Los_Angeles
+        weeklySchedule:
+          type: object
+          additionalProperties: false
+          required: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+          properties:
+            monday:
+              $ref: '#/components/schemas/WorkingIntervals'
+            tuesday:
+              $ref: '#/components/schemas/WorkingIntervals'
+            wednesday:
+              $ref: '#/components/schemas/WorkingIntervals'
+            thursday:
+              $ref: '#/components/schemas/WorkingIntervals'
+            friday:
+              $ref: '#/components/schemas/WorkingIntervals'
+            saturday:
+              $ref: '#/components/schemas/WorkingIntervals'
+            sunday:
+              $ref: '#/components/schemas/WorkingIntervals'
+        excludedDates:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: date
+      description: Default schedule is Monday-Friday 09:00-17:00 local time.
+    WorkingIntervals:
+      type: array
+      items:
+        $ref: '#/components/schemas/WorkingInterval'
+    Project:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - description
+        - status
+        - workingCalendar
+        - capacityHoursPerWorkingDay
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 4000
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        workingCalendar:
+          $ref: '#/components/schemas/WorkingCalendar'
+        capacityHoursPerWorkingDay:
+          $ref: '#/components/schemas/PositiveHours'
+        createdAt:
+          $ref: '#/components/schemas/Instant'
+        updatedAt:
+          $ref: '#/components/schemas/Instant'
+    CreateProject:
+      type: object
+      additionalProperties: false
+      required: [name, workingCalendar, capacityHoursPerWorkingDay]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 4000
+          default: ''
+        workingCalendar:
+          $ref: '#/components/schemas/CreateWorkingCalendar'
+        capacityHoursPerWorkingDay:
+          $ref: '#/components/schemas/PositiveHours'
+    CreateWorkingCalendar:
+      type: object
+      additionalProperties: false
+      required: [timeZone]
+      properties:
+        timeZone:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: America/Los_Angeles
+        weeklySchedule:
+          type: object
+          additionalProperties: false
+          properties:
+            monday:
+              $ref: '#/components/schemas/WorkingIntervals'
+            tuesday:
+              $ref: '#/components/schemas/WorkingIntervals'
+            wednesday:
+              $ref: '#/components/schemas/WorkingIntervals'
+            thursday:
+              $ref: '#/components/schemas/WorkingIntervals'
+            friday:
+              $ref: '#/components/schemas/WorkingIntervals'
+            saturday:
+              $ref: '#/components/schemas/WorkingIntervals'
+            sunday:
+              $ref: '#/components/schemas/WorkingIntervals'
+          description: Defaults to Monday-Friday 09:00-17:00; unspecified days have no working intervals.
+        excludedDates:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: date
+          default: []
+    UpdateProject:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 4000
+        workingCalendar:
+          $ref: '#/components/schemas/WorkingCalendar'
+        capacityHoursPerWorkingDay:
+          $ref: '#/components/schemas/PositiveHours'
+    ProjectTask:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - projectId
+        - title
+        - description
+        - status
+        - tags
+        - dependsOnTaskIds
+        - createdAt
+        - updatedAt
+        - archived
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        description:
+          type: string
+          maxLength: 10000
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        tags:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Tag'
+        dependsOnTaskIds:
+          type: array
+          uniqueItems: true
+          maxItems: 500
+          items:
+            type: string
+            format: uuid
+        currentEstimate:
+          $ref: '#/components/schemas/EstimateRevision'
+        actualEffortHours:
+          $ref: '#/components/schemas/Hours'
+        completedAt:
+          $ref: '#/components/schemas/Instant'
+        archived:
+          type: boolean
+        createdAt:
+          $ref: '#/components/schemas/Instant'
+        updatedAt:
+          $ref: '#/components/schemas/Instant'
+    CreateTask:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        description:
+          type: string
+          maxLength: 10000
+          default: ''
+        tags:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Tag'
+        dependsOnTaskIds:
+          type: array
+          uniqueItems: true
+          maxItems: 500
+          items:
+            type: string
+            format: uuid
+    UpdateTask:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        description:
+          type: string
+          maxLength: 10000
+        tags:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Tag'
+    EstimateRevision:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - optimisticHours
+        - likelyHours
+        - pessimisticHours
+        - estimateScope
+        - source
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        optimisticHours:
+          $ref: '#/components/schemas/EstimateHours'
+        likelyHours:
+          $ref: '#/components/schemas/EstimateHours'
+        pessimisticHours:
+          $ref: '#/components/schemas/EstimateHours'
+        estimateScope:
+          type: string
+          enum: [initialTotal, remaining]
+        reason:
+          type: string
+          maxLength: 2000
+        source:
+          type: string
+          enum: [manual, acceptedSuggestion, manualOverride]
+        acceptedSuggestionId:
+          type: string
+          format: uuid
+        overriddenSuggestionId:
+          type: string
+          format: uuid
+        createdAt:
+          $ref: '#/components/schemas/Instant'
+      description: |
+        Values must satisfy optimisticHours <= likelyHours <= pessimisticHours.
+        Revisions are immutable. In-progress tasks use estimateScope remaining.
+        acceptedSuggestionId identifies a suggestion accepted unchanged;
+        overriddenSuggestionId identifies the suggestion whose values were
+        manually overridden. These identifiers are mutually exclusive and
+        correspond to source acceptedSuggestion and manualOverride,
+        respectively.
+    CreateEstimateRevision:
+      type: object
+      additionalProperties: false
+      required:
+        - optimisticHours
+        - likelyHours
+        - pessimisticHours
+        - estimateScope
+      properties:
+        optimisticHours:
+          $ref: '#/components/schemas/EstimateHours'
+        likelyHours:
+          $ref: '#/components/schemas/EstimateHours'
+        pessimisticHours:
+          $ref: '#/components/schemas/EstimateHours'
+        estimateScope:
+          type: string
+          enum: [initialTotal, remaining]
+        suggestionId:
+          type: string
+          format: uuid
+          description: |
+            Optional suggestion being manually overridden. When supplied, it
+            must identify a currently available suggestion for this task.
+        reason:
+          type: string
+          maxLength: 2000
+      description: |
+        All hours must be finite and non-negative, and must satisfy
+        optimisticHours <= likelyHours <= pessimisticHours. If suggestionId is
+        supplied, the resulting immutable revision records it as
+        overriddenSuggestionId and uses source manualOverride.
+    ActualEffortEntry:
+      type: object
+      additionalProperties: false
+      required: [id, kind, hours, occurredAt, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [work, adjustment]
+        hours:
+          type: number
+          multipleOf: 0.0001
+        occurredAt:
+          $ref: '#/components/schemas/Instant'
+        reason:
+          type: string
+          maxLength: 2000
+        correctsEntryId:
+          type: string
+          format: uuid
+        createdAt:
+          $ref: '#/components/schemas/Instant'
+      description: Work entries are positive; signed corrections require a reason and remain auditable.
+    RecordActualEffort:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, hours, occurredAt]
+          properties:
+            kind:
+              type: string
+              const: work
+            hours:
+              type: number
+              exclusiveMinimum: 0
+              multipleOf: 0.0001
+            occurredAt:
+              $ref: '#/components/schemas/Instant'
+        - type: object
+          additionalProperties: false
+          required: [kind, hours, occurredAt, reason]
+          properties:
+            kind:
+              type: string
+              const: adjustment
+            hours:
+              type: number
+              not:
+                const: 0
+              multipleOf: 0.0001
+            occurredAt:
+              $ref: '#/components/schemas/Instant'
+            reason:
+              type: string
+              minLength: 1
+              maxLength: 2000
+            correctsEntryId:
+              type: string
+              format: uuid
+      description: Work hours must be positive. Corrections are signed, append-only, and require a reason.
+    CreateForecast:
+      type: object
+      additionalProperties: false
+      required: [scope]
+      properties:
+        scope:
+          $ref: '#/components/schemas/ForecastScope'
+    ForecastScope:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind]
+          properties:
+            kind:
+              type: string
+              const: allOpenTasks
+        - type: object
+          additionalProperties: false
+          required: [kind, taskIds]
+          properties:
+            kind:
+              type: string
+              const: selectedTasks
+            taskIds:
+              type: array
+              uniqueItems: true
+              minItems: 1
+              items:
+                type: string
+                format: uuid
+    ForecastSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - projectId
+        - capturedAt
+        - inputRevision
+        - algorithmVersion
+        - seed
+        - sampleCount
+        - scope
+        - assumptions
+        - inputSummary
+        - remainingEffortHours
+        - pertWeightedExpectedEffortHours
+        - sampledMeanEffortHours
+        - finishDatePercentiles
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        capturedAt:
+          $ref: '#/components/schemas/Instant'
+        inputRevision:
+          type: string
+          description: Opaque identity of the complete coherent forecast input snapshot.
+        algorithmVersion:
+          type: string
+        seed:
+          type: integer
+          format: int64
+        sampleCount:
+          type: integer
+          minimum: 1
+          description: |
+            Effective bounded sample count selected by server configuration,
+            recorded for this snapshot and required for replay. It is not a
+            client request option.
+        scope:
+          $ref: '#/components/schemas/ForecastScope'
+        assumptions:
+          type: array
+          items:
+            type: string
+        remainingEffortHours:
+          $ref: '#/components/schemas/Hours'
+        pertWeightedExpectedEffortHours:
+          $ref: '#/components/schemas/Hours'
+          description: Sum of (optimistic + 4*likely + pessimistic) / 6 for remaining estimates.
+        sampledMeanEffortHours:
+          $ref: '#/components/schemas/Hours'
+          description: Mean of simulated remaining-effort samples; distinct from PERT expectation.
+        finishDatePercentiles:
+          type: object
+          additionalProperties: false
+          required: [p50, p80, p95]
+          description: Nearest-rank quantiles of simulated local finish dates.
+          properties:
+            p50:
+              type: string
+              format: date
+            p80:
+              type: string
+              format: date
+            p95:
+              type: string
+              format: date
+        inputSummary:
+          $ref: '#/components/schemas/ForecastInputSummary'
+    ForecastInputSummary:
+      type: object
+      additionalProperties: false
+      required: [workingCalendar, capacityHoursPerWorkingDay, tasks]
+      properties:
+        workingCalendar:
+          $ref: '#/components/schemas/WorkingCalendar'
+        capacityHoursPerWorkingDay:
+          $ref: '#/components/schemas/PositiveHours'
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForecastTaskInput'
+      description: Immutable inputs sufficient to replay the forecast calculation.
+    ForecastTaskInput:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - taskId
+            - status
+            - taskRevision
+            - createdAt
+            - dependsOnTaskIds
+            - remainingEstimate
+          properties:
+            taskId:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum: [notStarted, inProgress]
+            taskRevision:
+              type: string
+              description: Opaque task version token captured with this input.
+            createdAt:
+              $ref: '#/components/schemas/Instant'
+            dependsOnTaskIds:
+              type: array
+              uniqueItems: true
+              items:
+                type: string
+                format: uuid
+            remainingEstimate:
+              $ref: '#/components/schemas/ForecastEstimateInput'
+        - type: object
+          additionalProperties: false
+          required: [taskId, status, taskRevision, createdAt, dependsOnTaskIds]
+          properties:
+            taskId:
+              type: string
+              format: uuid
+            status:
+              type: string
+              const: completed
+            taskRevision:
+              type: string
+              description: Opaque task version token captured with this input.
+            createdAt:
+              $ref: '#/components/schemas/Instant'
+            dependsOnTaskIds:
+              type: array
+              uniqueItems: true
+              items:
+                type: string
+                format: uuid
+            remainingEstimate:
+              $ref: '#/components/schemas/ForecastEstimateInput'
+      description: |
+        Open tasks require remainingEstimate. A completed task may omit its
+        estimate; any captured estimate is historical and contributes zero
+        remaining effort.
+    ForecastEstimateInput:
+      type: object
+      additionalProperties: false
+      required: [estimateRevisionId, optimisticHours, likelyHours, pessimisticHours]
+      properties:
+        estimateRevisionId:
+          type: string
+          format: uuid
+        optimisticHours:
+          $ref: '#/components/schemas/EstimateHours'
+        likelyHours:
+          $ref: '#/components/schemas/EstimateHours'
+        pessimisticHours:
+          $ref: '#/components/schemas/EstimateHours'
+    EstimateSuggestion:
+      oneOf:
+        - $ref: '#/components/schemas/AvailableEstimateSuggestion'
+        - $ref: '#/components/schemas/InsufficientDataEstimateSuggestion'
+    AvailableEstimateSuggestion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - minimumSampleSize
+        - minimumSimilarity
+        - eligibleSampleSize
+        - suggestedMedianActualHours
+        - suggestedEstimate
+        - spreadHours
+        - matches
+        - explanation
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          const: available
+        minimumSampleSize:
+          type: integer
+          const: 5
+        minimumSimilarity:
+          type: number
+          const: 0.5
+        eligibleSampleSize:
+          type: integer
+          minimum: 5
+          description: Count of every task meeting eligibility and similarity thresholds.
+        suggestedMedianActualHours:
+          $ref: '#/components/schemas/PositiveHours'
+          description: Linear-interpolated empirical median, rounded to 0.0001 hours using midpoint-away-from-zero rounding.
+        suggestedEstimate:
+          type: object
+          additionalProperties: false
+          required: [optimisticHours, likelyHours, pessimisticHours]
+          properties:
+            optimisticHours:
+              $ref: '#/components/schemas/PositiveHours'
+            likelyHours:
+              $ref: '#/components/schemas/PositiveHours'
+            pessimisticHours:
+              $ref: '#/components/schemas/PositiveHours'
+          description: |
+            Percentile-derived estimates are rounded to 0.0001 hours using
+            midpoint-away-from-zero rounding before returning or acceptance.
+        spreadHours:
+          type: object
+          additionalProperties: false
+          required: [p25, p75]
+          properties:
+            p25:
+              $ref: '#/components/schemas/PositiveHours'
+            p75:
+              $ref: '#/components/schemas/PositiveHours'
+          description: |
+            Linear-interpolated empirical percentiles over eligible actual
+            effort, rounded to 0.0001 hours using midpoint-away-from-zero
+            rounding.
+        matches:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/SimilarTask'
+          description: Up to 100 eligible matches ordered by similarity descending, then task ID.
+        matchesTruncated:
+          type: boolean
+          description: True when more than 100 eligible matches exist.
+        explanation:
+          type: string
+          minLength: 1
+    InsufficientDataEstimateSuggestion:
+      type: object
+      additionalProperties: false
+      required: [id, status, minimumSampleSize, minimumSimilarity, eligibleSampleSize, matches, explanation]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          const: insufficientData
+        minimumSampleSize:
+          type: integer
+          const: 5
+        minimumSimilarity:
+          type: number
+          const: 0.5
+        eligibleSampleSize:
+          type: integer
+          minimum: 0
+          maximum: 4
+          description: Count of every task meeting eligibility and similarity thresholds.
+        matches:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/SimilarTask'
+          description: Eligible matches found, ordered by similarity descending, then task ID.
+        explanation:
+          type: string
+          minLength: 1
+      description: No estimate or percentile fields are available below the sample threshold.
+    SimilarTask:
+      type: object
+      additionalProperties: false
+      required: [taskId, similarity, actualEffortHours, matchedTags]
+      properties:
+        taskId:
+          type: string
+          format: uuid
+        similarity:
+          type: number
+          minimum: 0
+          maximum: 1
+        actualEffortHours:
+          $ref: '#/components/schemas/PositiveHours'
+        matchedTags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+    ProjectPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        nextCursor:
+          type: string
+    TaskPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectTask'
+        nextCursor:
+          type: string
+    EstimateRevisionPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EstimateRevision'
+        nextCursor:
+          type: string
+    ActualEffortPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActualEffortEntry'
+        nextCursor:
+          type: string
+    ForecastPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForecastSnapshot'
+        nextCursor:
+          type: string
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details with stable application error code.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        code:
+          type: string
+          description: Stable machine-readable error code.
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        traceId:
+          type: string
+    Hours:
+      type: number
+      minimum: 0
+      multipleOf: 0.0001
+      description: Decimal hours, with at most four fractional digits.
+    EstimateHours:
+      type: number
+      minimum: 0
+      multipleOf: 0.0001
+      description: Non-negative decimal estimate hours, with at most four fractional digits.
+    PositiveHours:
+      type: number
+      exclusiveMinimum: 0
+      multipleOf: 0.0001
+      description: Positive decimal hours, with at most four fractional digits.
+    Instant:
+      type: string
+      format: date-time
+      description: RFC 3339 timestamp with UTC offset; responses are normalized to UTC.

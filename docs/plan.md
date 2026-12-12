@@ -22,14 +22,14 @@ The orchestrator records owner-approved decisions before implementation:
 
 | Decision | Proposed starting point | Gate |
 | --- | --- | --- |
-| Runtime | .NET 10 LTS, Node.js 24 LTS, supported stable Angular | Pin exact versions and verify compatibility |
+| Runtime | .NET SDK 10.0.405 / runtime 10.0.16; Node.js 24.24.0; Angular 22.3.3 / CLI 22.3.1; Tailwind CSS 4.3.5; Zard CLI 1.13.1 | Owner-approved baseline; Zard/Angular scaffold compatibility must pass at U0 |
 | Backend architecture | DDD domain model and use-case-oriented vertical slices | Define aggregate boundaries and shared persistence ownership |
-| Storage | Microsoft SQL Server (MSSQL), EF Core SQL Server provider | Pin SQL Server edition/version and EF Core version; confirm hosting, licensing, backup, and local/CI provisioning |
-| Frontend architecture | Angular signals and ZardUI components | Verify Angular/ZardUI/Tailwind compatibility and establish shared UI ownership |
-| Access | Single personal workspace | Define authentication before network exposure; never assume an unauthenticated public API |
+| Storage | SQL Server 2022 Developer container for local and CI; EF Core 10.0.16 SQL Server provider | Owner-approved non-production provisioning; pin reviewed immutable image reference in B0 and decide production hosting/licensing at R0 |
+| Frontend architecture | Angular signals and Zard components installed from Zard CLI; Tailwind CSS 4 | Owner-approved baseline; verify tool compatibility before feature work and establish shared UI ownership |
+| Access | Single personal workspace; loopback-only API without authentication | Owner-approved local-only MVP; network access requires a separately approved authenticated design |
 | Estimation | Hours of effort with optimistic, likely, and pessimistic inputs | Define remaining effort separately from original total and actuals |
-| Forecasting | Calendar/capacity-aware simulation | Agree initial scheduling policy, uncertainty model, and percentile presentation |
-| Tags | User-managed normalized key/value metadata | Define eligibility, comparison weights, and workspace isolation |
+| Forecasting | Triangular effort sampling; serial oldest-created dependency-ready scheduling; P50/P80/P95 finish dates | Owner-approved policy; default calendar is weekdays 09:00–17:00 in required IANA timezone |
+| Tags | User-managed normalized key/value metadata | Owner-approved equal-weight Jaccard overlap; suggestions require five eligible tasks scoring at least 0.5 |
 
 ## Domain and behavioral contracts
 
@@ -45,7 +45,9 @@ The orchestrator records owner-approved decisions before implementation:
 
 Reject negative/non-finite effort, unordered three-point estimates, dependency
 cycles, cross-project dependencies in the MVP, invalid status transitions, and
-zero/invalid capacity. Define optimistic concurrency to reject stale writes.
+zero/invalid capacity. Require `If-Match` for conditional mutations and reject
+stale writes with HTTP 412 (HTTP 428 when the token is missing), reserving HTTP
+409 for domain conflicts.
 Actual effort is append-only or corrected through an auditable adjustment.
 Revisions and snapshots must not be overwritten when current data changes.
 
@@ -132,17 +134,24 @@ rather than treating every earlier stage as a dependency.
 
 ### F0: foundation
 
-Publish the contract before implementation, covering projects, tasks, tags,
-dependencies, effort entries, estimate revisions, forecast creation/history, and
-suggestions. Include validation and insufficient-data examples.
+The owner-approved foundation baseline is recorded in
+[ADR-0002](decisions/0002-foundation-contract.md). The first versioned API
+contract is [openapi.yaml](contracts/openapi.yaml), covering projects, tasks,
+tags, dependencies, effort entries, estimate revisions, forecast
+creation/history, and suggestions.
+
+Keep F0 open until the contract and decision record receive review, the runtime
+and SQL Server details are confirmed in the B0/U0 packages, and all exit criteria
+in STAGE-F0 are independently reconciled. The current contract is the proposed
+v1 baseline; no application implementation, compatibility test, or stage pass is
+claimed.
 
 Apply the aggregate and dependency boundaries in [architecture.md](architecture.md).
 Plan backend use-case slices and Angular route/feature boundaries. Define migration
-ownership, stable issue/criterion identities, ADR approval provenance, GitHub
-issue/PR publication permissions, SQL Server local/CI provisioning, test data, authentication/authorization,
-logging redaction, and API versioning. Verify ZardUI component integration and its
-Angular/Tailwind requirements before pinning versions. Complete the README's
-actual setup details when B0/U0 become runnable.
+ownership, stable issue/criterion identities, GitHub issue/PR publication
+permissions, test data, logging redaction, and API versioning. Verify Zard
+component integration against the approved Angular/Tailwind baseline in U0.
+Complete the README's actual setup details when B0/U0 become runnable.
 
 ### B0/U0 and B1/U1: administration
 
@@ -187,9 +196,12 @@ assumption that effort samples are independent and its limitations.
 
 Use deterministic seeds for replay, a bounded configurable sample count, and an
 explicit resource allocation policy to prevent simultaneous tasks from
-double-booking capacity. Define partial working days and timezone handling.
-Persist snapshots after material estimate/scope/capacity changes and on explicit
-refresh; make retries idempotent and do not overwrite old snapshots.
+double-booking capacity. Persist the effective sample count, seed, algorithm
+version, and all captured inputs in each snapshot; replay uses those exact
+values. Select and document the configured sample-count bound in B2. Define
+partial working days and timezone handling. Persist snapshots after material
+estimate/scope/capacity changes and on explicit refresh; make retries idempotent
+and do not overwrite old snapshots.
 
 Show forecast percentiles and a time-series of snapshots. Annotate changes in
 scope, capacity, estimates, and actuals; these are product forecast history, not
@@ -203,10 +215,14 @@ Exclude the target task, incomplete tasks, and records that violate the selected
 data-quality/retention policy. Capture tag metadata at completion so later tag
 edits do not silently rewrite historical comparisons.
 
-Begin with an explainable weighted tag-overlap baseline, not a trained model.
-Set minimum similarity and sample-size thresholds during F0; return a named
-insufficient-data result when they are not met. Show matched tasks, weights,
-median actual effort, spread, sample count, and applicable limitations.
+Begin with an explainable equal-weight Jaccard overlap over normalized key/value
+tags, not a trained model. Eligible matches are completed same-workspace tasks
+with positive actual effort and completion-time tag snapshots; exclude the
+target task. Require at least five eligible tasks with similarity >= 0.5 or
+return a named insufficient-data result. Suggestions are for not-started tasks;
+acceptance maps eligible actual-effort P25/median/P75 to
+optimistic/likely/pessimistic estimates. Show matched tasks, weights, median
+actual effort, spread, sample count, and applicable limitations.
 
 Suggestions never mutate an estimate without user acceptance. Acceptance and
 manual overrides create revisions with provenance. Backtest chronologically:
