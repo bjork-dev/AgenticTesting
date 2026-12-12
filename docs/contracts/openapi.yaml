@@ -342,6 +342,7 @@ paths:
                 dependsOnTaskIds:
                   type: array
                   uniqueItems: true
+                  maxItems: 500
                   items:
                     type: string
                     format: uuid
@@ -614,6 +615,7 @@ paths:
                     inputRevision: sha256:7d2c0f6af784e265
                     algorithmVersion: triangular-serial-v1
                     seed: 493824
+                    sampleCount: 10000
                     scope:
                       kind: allOpenTasks
                     assumptions:
@@ -644,12 +646,17 @@ paths:
                           taskRevision: '"AQIDBA=="'
                           status: notStarted
                           createdAt: '2026-12-10T18:00:00Z'
-                          dependsOnTaskIds: []
+                          dependsOnTaskIds: [09c4d2ec-e9fa-4aeb-93f6-36f0d0466d3e]
                           remainingEstimate:
                             estimateRevisionId: 96c29ac1-17de-4417-900a-75d401ab62be
                             optimisticHours: 16
                             likelyHours: 24
                             pessimisticHours: 40
+                        - taskId: 09c4d2ec-e9fa-4aeb-93f6-36f0d0466d3e
+                          taskRevision: '"BQUGBw=="'
+                          status: completed
+                          createdAt: '2026-12-09T18:00:00Z'
+                          dependsOnTaskIds: []
         '200':
           description: Previously created snapshot returned for an idempotent retry.
           content:
@@ -1330,6 +1337,7 @@ components:
         - inputRevision
         - algorithmVersion
         - seed
+        - sampleCount
         - scope
         - assumptions
         - inputSummary
@@ -1354,6 +1362,13 @@ components:
         seed:
           type: integer
           format: int64
+        sampleCount:
+          type: integer
+          minimum: 1
+          description: |
+            Effective bounded sample count selected by server configuration,
+            recorded for this snapshot and required for replay. It is not a
+            client request option.
         scope:
           $ref: '#/components/schemas/ForecastScope'
         assumptions:
@@ -1397,62 +1412,105 @@ components:
         tasks:
           type: array
           items:
-            type: object
-            additionalProperties: false
-            required:
-              - taskId
-              - status
-              - taskRevision
-              - createdAt
-              - dependsOnTaskIds
-              - remainingEstimate
-            properties:
-              taskId:
+            $ref: '#/components/schemas/ForecastTaskInput'
+      description: Immutable inputs sufficient to replay the forecast calculation.
+    ForecastTaskInput:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - taskId
+            - status
+            - taskRevision
+            - createdAt
+            - dependsOnTaskIds
+            - remainingEstimate
+          properties:
+            taskId:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum: [notStarted, inProgress]
+            taskRevision:
+              type: string
+              description: Opaque task version token captured with this input.
+            createdAt:
+              $ref: '#/components/schemas/Instant'
+            dependsOnTaskIds:
+              type: array
+              uniqueItems: true
+              items:
                 type: string
                 format: uuid
-              status:
-                $ref: '#/components/schemas/TaskStatus'
-              taskRevision:
+            remainingEstimate:
+              $ref: '#/components/schemas/ForecastEstimateInput'
+        - type: object
+          additionalProperties: false
+          required: [taskId, status, taskRevision, createdAt, dependsOnTaskIds]
+          properties:
+            taskId:
+              type: string
+              format: uuid
+            status:
+              type: string
+              const: completed
+            taskRevision:
+              type: string
+              description: Opaque task version token captured with this input.
+            createdAt:
+              $ref: '#/components/schemas/Instant'
+            dependsOnTaskIds:
+              type: array
+              uniqueItems: true
+              items:
                 type: string
-                description: Opaque task version token captured with this input.
-              createdAt:
-                $ref: '#/components/schemas/Instant'
-              dependsOnTaskIds:
-                type: array
-                uniqueItems: true
-                items:
-                  type: string
-                  format: uuid
-              remainingEstimate:
-                type: object
-                additionalProperties: false
-                required:
-                  - estimateRevisionId
-                  - optimisticHours
-                  - likelyHours
-                  - pessimisticHours
-                properties:
-                  estimateRevisionId:
-                    type: string
-                    format: uuid
-                  optimisticHours:
-                    $ref: '#/components/schemas/EstimateHours'
-                  likelyHours:
-                    $ref: '#/components/schemas/EstimateHours'
-                  pessimisticHours:
-                    $ref: '#/components/schemas/EstimateHours'
-      description: Immutable inputs sufficient to replay the forecast calculation.
-    EstimateSuggestion:
+                format: uuid
+            remainingEstimate:
+              $ref: '#/components/schemas/ForecastEstimateInput'
+      description: |
+        Open tasks require remainingEstimate. A completed task may omit its
+        estimate; any captured estimate is historical and contributes zero
+        remaining effort.
+    ForecastEstimateInput:
       type: object
       additionalProperties: false
-      required: [id, status, minimumSampleSize, minimumSimilarity, eligibleSampleSize, matches, explanation]
+      required: [estimateRevisionId, optimisticHours, likelyHours, pessimisticHours]
+      properties:
+        estimateRevisionId:
+          type: string
+          format: uuid
+        optimisticHours:
+          $ref: '#/components/schemas/EstimateHours'
+        likelyHours:
+          $ref: '#/components/schemas/EstimateHours'
+        pessimisticHours:
+          $ref: '#/components/schemas/EstimateHours'
+    EstimateSuggestion:
+      oneOf:
+        - $ref: '#/components/schemas/AvailableEstimateSuggestion'
+        - $ref: '#/components/schemas/InsufficientDataEstimateSuggestion'
+    AvailableEstimateSuggestion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - minimumSampleSize
+        - minimumSimilarity
+        - eligibleSampleSize
+        - suggestedMedianActualHours
+        - suggestedEstimate
+        - spreadHours
+        - matches
+        - explanation
       properties:
         id:
           type: string
           format: uuid
         status:
           type: string
-          enum: [available, insufficientData]
+          const: available
         minimumSampleSize:
           type: integer
           const: 5
@@ -1461,10 +1519,11 @@ components:
           const: 0.5
         eligibleSampleSize:
           type: integer
-          minimum: 0
+          minimum: 5
           description: Count of every task meeting eligibility and similarity thresholds.
         suggestedMedianActualHours:
           $ref: '#/components/schemas/PositiveHours'
+          description: Linear-interpolated empirical median, rounded to 0.0001 hours using midpoint-away-from-zero rounding.
         suggestedEstimate:
           type: object
           additionalProperties: false
@@ -1476,15 +1535,22 @@ components:
               $ref: '#/components/schemas/PositiveHours'
             pessimisticHours:
               $ref: '#/components/schemas/PositiveHours'
+          description: |
+            Percentile-derived estimates are rounded to 0.0001 hours using
+            midpoint-away-from-zero rounding before returning or acceptance.
         spreadHours:
           type: object
           additionalProperties: false
+          required: [p25, p75]
           properties:
             p25:
               $ref: '#/components/schemas/PositiveHours'
             p75:
               $ref: '#/components/schemas/PositiveHours'
-          description: Linear-interpolated empirical percentiles over eligible actual effort.
+          description: |
+            Linear-interpolated empirical percentiles over eligible actual
+            effort, rounded to 0.0001 hours using midpoint-away-from-zero
+            rounding.
         matches:
           type: array
           maxItems: 100
@@ -1497,6 +1563,38 @@ components:
         explanation:
           type: string
           minLength: 1
+    InsufficientDataEstimateSuggestion:
+      type: object
+      additionalProperties: false
+      required: [id, status, minimumSampleSize, minimumSimilarity, eligibleSampleSize, matches, explanation]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          const: insufficientData
+        minimumSampleSize:
+          type: integer
+          const: 5
+        minimumSimilarity:
+          type: number
+          const: 0.5
+        eligibleSampleSize:
+          type: integer
+          minimum: 0
+          maximum: 4
+          description: Count of every task meeting eligibility and similarity thresholds.
+        matches:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/SimilarTask'
+          description: Eligible matches found, ordered by similarity descending, then task ID.
+        explanation:
+          type: string
+          minLength: 1
+      description: No estimate or percentile fields are available below the sample threshold.
     SimilarTask:
       type: object
       additionalProperties: false

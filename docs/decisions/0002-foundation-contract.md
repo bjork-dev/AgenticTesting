@@ -52,7 +52,9 @@ support and package metadata available on the recorded date.
   with the likely estimate as the mode. Assume independent task effort samples.
   Label the PERT weighted expected effort separately; do not present it as a
   delivery date or as the simulation mean. Report P50, P80, and P95 finish dates
-  using nearest-rank quantiles.
+  using nearest-rank quantiles. Persist the effective bounded simulation sample
+  count with each snapshot alongside its seed and algorithm version so replay
+  uses the same inputs.
 - **Historical suggestions:** Consider only completed tasks in the same
   workspace with positive recorded actual effort, captured completion-time tags,
   and no match to the target task. Compare normalized key/value tags with equal
@@ -61,8 +63,9 @@ support and package metadata available on the recorded date.
   result. Suggestions apply to not-started tasks only. Acceptance creates an
   immutable estimate revision using eligible actual-effort P25, median, and P75
   as optimistic, likely, and pessimistic hours; use linear interpolation for
-  empirical percentiles. Suggestions never change an estimate without user
-  acceptance.
+  empirical percentiles, then round to 0.0001 hours with midpoint-away-from-zero
+  rounding before returning or persisting the accepted estimate. Suggestions
+  never change an estimate without user acceptance.
 - **Task lifecycle:** Tasks transition from `notStarted` to `inProgress` or
   `completed`, and from `inProgress` to `completed`. Completed tasks are
   terminal in the MVP; archival preserves their history.

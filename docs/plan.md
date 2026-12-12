@@ -194,9 +194,12 @@ assumption that effort samples are independent and its limitations.
 
 Use deterministic seeds for replay, a bounded configurable sample count, and an
 explicit resource allocation policy to prevent simultaneous tasks from
-double-booking capacity. Define partial working days and timezone handling.
-Persist snapshots after material estimate/scope/capacity changes and on explicit
-refresh; make retries idempotent and do not overwrite old snapshots.
+double-booking capacity. Persist the effective sample count, seed, algorithm
+version, and all captured inputs in each snapshot; replay uses those exact
+values. Select and document the configured sample-count bound in B2. Define
+partial working days and timezone handling. Persist snapshots after material
+estimate/scope/capacity changes and on explicit refresh; make retries idempotent
+and do not overwrite old snapshots.
 
 Show forecast percentiles and a time-series of snapshots. Annotate changes in
 scope, capacity, estimates, and actuals; these are product forecast history, not

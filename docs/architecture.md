@@ -143,8 +143,9 @@ as an explicit release step, not concurrently at every application startup.
 
 Keep scheduling/simulation and similarity algorithms deterministic, independent
 of HTTP and persistence, and testable with supplied calendars, inputs, and seeds.
-Store algorithm version, assumptions, source revisions, and suggestion provenance.
-No suggestion updates a task estimate until explicitly accepted.
+Store algorithm version, assumptions, source revisions, effective simulation
+sample count, and suggestion provenance in immutable snapshots. No suggestion
+updates a task estimate until explicitly accepted.
 
 Use the F0 policy in [ADR-0002](decisions/0002-foundation-contract.md): sample
 remaining task effort with a triangular distribution, independently per task;
