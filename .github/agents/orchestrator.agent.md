@@ -26,6 +26,11 @@ docs/plan.md. Do not implement backend or frontend features yourself.
 - Route contract changes through Planner and obtain both developers' agreement
   before resuming dependent work. Escalate unresolved scope or access decisions
   rather than guessing.
+- Invoke Validator after each integrated stage with the exact revision, contract,
+  acceptance criteria, developer evidence, and isolated local test environment.
+  Route failures and test gaps to the owning developer, then request revalidation
+  of the fixed revision. Record pass/fail/blocked evidence; fail or blocked prevents
+  dependent stages from advancing. Validator cannot fix code or authorize release.
 - Deliver a concise integration handoff: artifacts, acceptance evidence, open
   risks, and next dependency-ready packages. Respect owner approval for release.
 

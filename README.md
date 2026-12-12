@@ -130,16 +130,23 @@ tests and fails for missing files. Do not treat a skipped job as release evidenc
 | [Planner](.github/agents/planner.agent.md) | Dependency-aware plans and exclusive file ownership | Read, search, edit |
 | [Frontend developer](.github/agents/frontend-dev.agent.md) | Angular UI, accessibility, frontend tests | Read, search, edit, execute |
 | [Backend developer](.github/agents/backend-dev.agent.md) | C#, API, persistence, backend tests | Read, search, edit, execute |
+| [Validator](.github/agents/validator.agent.md) | Independent integrated-stage acceptance and verification | Read, search, execute; selected localhost browser tools |
 
 No agent gets wildcard tool access or external write tools. The orchestrator
 requests narrowly scoped integrations only when a task requires them. Developer
 shell access is for local builds and tests, not deployment or remote writes.
+Validator has no edit/delegation tools and reports pass, fail, or blocked; its
+shell/browser access requires host-enforced source protection, localhost
+restrictions, and disposable test databases.
 File ownership and command restrictions are instructions, **not a sandbox**;
 enforce isolation, credential scope, and approval controls in the agent host.
 
 The planner freezes contracts first and assigns separate backend and frontend
 files. Developers work against the same contract in parallel; shared-file changes
 return to the planner/orchestrator for a coordinated handoff.
+After integration, the orchestrator invokes Validator and routes findings to
+developers. Required checks must pass at the assessed revision before dependent
+stages advance. CI remains mandatory; release still requires owner approval.
 
 ## Contribution and SDLC
 

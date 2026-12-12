@@ -71,6 +71,9 @@ estimate that already describes remaining work.
 6. A breaking contract change pauses dependent work, gets a versioned contract
    update, and creates explicit follow-up packages for both developers.
 7. Integration starts only when both sides meet the same acceptance criteria.
+8. Validator independently checks the integrated revision against the stage's
+   contract and acceptance criteria. Orchestrator routes findings to developers
+   and schedules revalidation after fixes; fail or blocked prevents advancement.
 
 Separate working copies/branches should be used by the execution host for
 concurrent agents; path ownership alone does not prevent checkout or process
@@ -90,23 +93,30 @@ The orchestrator tracks external identifiers and reports failures explicitly.
 | --- | --- | --- | --- |
 | F0: decisions and contracts | Planner + orchestrator | None | Approved scope, access model, architecture boundaries, SQL Server provisioning, API contract, examples, work packages |
 | B0: backend scaffold | Backend | F0 | Domain/API/infrastructure projects, first vertical slice, EF SQL Server configuration/migration, test project, health endpoint, error handling |
-| U0: frontend scaffold | Frontend | F0 | Angular app, signal-state conventions, ZardUI/Tailwind setup, routes, typed API boundary, mock fixtures, build/test scripts |
-| B1: administration API | Backend | B0 | Project/task/tag persistence, dependencies, actuals, estimate revisions |
-| U1: administration UI | Frontend | U0 | Project/task forms, tags, dependencies, estimates, actuals using mocks |
+| U0: frontend scaffold | Frontend | F0 | Angular app, signal-state conventions, ZardUI/Tailwind setup, routes, typed API boundary, real API smoke flow, mock fixtures, build/test scripts |
+| V0: walking-skeleton validation | Validator | B0, U0 | Real frontend/API/SQL Server smoke flow, application CI executed, bootstrap detection removed |
+| B1: administration API | Backend | V0 | Project/task/tag persistence, dependencies, actuals, estimate revisions |
+| U1: administration UI | Frontend | V0 | Project/task forms, tags, dependencies, estimates, actuals using mocks |
 | I1: administration integration | Both, disjoint paths | B1, U1 | End-to-end administration against real API |
-| B2: forecasting engine/API | Backend | B1 | Validated scheduling, persisted forecast snapshots and history endpoints |
-| U2: forecast UI | Frontend | U1 | Current forecast, uncertainty, trend chart, assumption/scope annotations |
+| V1: administration validation | Validator | I1 | Independent acceptance, contract, SQL Server concurrency/history, and UI evidence |
+| B2: forecasting engine/API | Backend | V1 | Validated scheduling, persisted forecast snapshots and history endpoints |
+| U2: forecast UI | Frontend | V1 | Current forecast, uncertainty, trend chart, assumption/scope annotations |
 | I2: forecast integration | Both, disjoint paths | I1, B2, U2 | Forecast changes remain explainable and historical snapshots immutable |
-| B3: similarity suggestions | Backend | B1 | Deterministic tag-based baseline, eligible history query, explanation API |
+| V2: forecast validation | Validator | I2 | Reproducibility, capacity/calendar scheduling, immutable snapshots, and real UI flow verified |
+| B3: similarity suggestions | Backend | V1 | Deterministic tag-based baseline, eligible history query, explanation API |
 | U3: suggestions UI | Frontend | U2 | Sample/explanation view, insufficient-data state, accept/override flow |
-| I3: suggestion integration | Both, disjoint paths | I2, B3, U3 | Suggestion acceptance creates an auditable estimate revision |
-| R0: release readiness | Orchestrator + developers | I3 | Access, backup/restore, operational docs, verification and rollout approval |
+| I3: suggestion integration | Both, disjoint paths | V2, B3, U3 | Suggestion acceptance creates an auditable estimate revision |
+| V3: suggestion validation | Validator | I3 | Eligible-history, insufficient-data, accept/override, and regression flows independently verified |
+| R0: release readiness | Orchestrator + developers | V3 | Access, backup/restore, operational docs, verification and rollout approval |
 
-B0/U0, B1/U1, and B2/U2 run in parallel. B3 can proceed alongside B2 after B1;
+B0/U0, B1/U1, and B2/U2 run in parallel. B3 can proceed alongside B2 after V1;
 the backend developer must split them into exclusive files and separate workers
 only if additional backend capacity is explicitly available. With the requested
 single backend developer, schedule those packages sequentially rather than
 claiming extra parallel capacity. Integration changes retain path ownership.
+Developers may prepare independent work while validation runs, but packages
+depending on that gate must wait for a pass. Planner records actual prerequisites
+rather than treating every earlier stage as a dependency.
 
 ### F0: foundation
 
@@ -218,6 +228,29 @@ read-only repository permissions, and per-PR cancellation. Backend and frontend
 build/test jobs are independent. Never use `pull_request_target` to execute
 untrusted PR code or give CI deployment credentials.
 
+### Independent stage validation
+
+Developers verify their packages; Validator verifies the integrated capability
+without modifying source or writing tests. It has read/search/execute tools and
+selected localhost browser tools, but no edit, delegation, push, merge, or
+deployment authority. The host must enforce source protection, credential scope,
+browser-target restrictions, and disposable SQL Server databases: a shell tool
+allowlist is not a read-only sandbox.
+
+For each V gate, Orchestrator supplies the exact source and contract revisions,
+acceptance criteria, developer evidence, required commands, approved local URLs,
+and isolated test environment. Validator reports pass, fail, or blocked with
+per-criterion expected/observed results, exact command outcomes, reproducible
+findings, skipped checks, and material evidence gaps. Missing infrastructure,
+missing tests, or unavailable required checks cannot count as a pass.
+
+Orchestrator records the result in the durable task/issue ledger, sends defects
+and test gaps to the responsible developer, and requests revalidation of the
+changed revision with impacted regression checks. Define retry/time budgets per
+package; escalate persistent blockers rather than looping indefinitely. A pass
+applies only to the assessed revision; subsequent material changes require
+revalidation. Validator supplements mandatory CI and cannot approve release.
+
 ## Release gate
 
 Confirm MVP acceptance with a representative non-software project as well as a
@@ -226,4 +259,6 @@ backup and restore, least-privilege runtime/database-migration credentials,
 retention, configuration/secrets documentation, and forecast limitations.
 Record build/test evidence and unresolved risks in the PR template. Define a
 rollout and rollback procedure that accounts for irreversible database changes;
-release only with owner approval and no bootstrap-skipped application checks.
+Have Validator independently verify the final integrated revision against the
+release criteria. Release only with owner approval, a passing validation report,
+and no bootstrap-skipped application checks.
