@@ -112,7 +112,7 @@ dotnet build backend/ProjectSystem.slnx --configuration Release --no-restore
     --startup-project src/ProjectSystem.Api \
     --context ProjectSystemDbContext
 )
-dotnet run --no-launch-profile --project backend/src/ProjectSystem.Api
+dotnet run --project backend/src/ProjectSystem.Api
 ```
 
 The API listens on `http://127.0.0.1:5000`. Check
