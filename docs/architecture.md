@@ -9,14 +9,15 @@ It complements [the implementation plan](plan.md) and [README](../README.md).
 | --- | --- |
 | Deployment shape | Modular monolith: one ASP.NET Core API and one Angular application |
 | Backend | C# on .NET 10 LTS; domain-driven design (DDD), vertical slices |
-| Persistence | Entity Framework Core with Microsoft SQL Server (MSSQL) |
-| Frontend | Standalone Angular components, signal-based reactivity, ZardUI |
-| Integration | Versioned OpenAPI contract, typed HTTP DTOs, explicit errors |
+| Persistence | EF Core 10 with SQL Server 2022 Developer containers for local/CI |
+| Frontend | Standalone Angular 22 components, signals, Tailwind CSS 4, Zard CLI source components |
+| Access | Local-only loopback API without authentication; network access requires a separately approved authenticated design |
+| Integration | [OpenAPI 3.1 contract](contracts/openapi.yaml), typed HTTP DTOs, RFC 9457 Problem Details |
 
 Keep the MVP simple: no microservices, message broker, event sourcing, generic
 repository framework, or global state-management library by default. Immutable
-estimate/forecast history does not require event sourcing. Pin compatible
-runtime, EF Core, SQL Server, Angular, ZardUI, and styling versions during F0.
+estimate/forecast history does not require event sourcing. Exact runtime and
+tool versions are recorded in [ADR-0002](decisions/0002-foundation-contract.md).
 
 ## System boundaries
 
@@ -30,10 +31,13 @@ flowchart LR
   EF --> SQL[(Microsoft SQL Server)]
 ```
 
-The browser never accesses SQL Server. All authorization, workspace scoping,
-validation, and domain decisions are enforced by the API. UI validation improves
-feedback but is not authoritative. External-system synchronization remains
-outside the MVP; future adapters must not leak external DTOs into the domain.
+The browser never accesses SQL Server. All workspace scoping, validation, and
+domain decisions are enforced by the API. The MVP API binds only to loopback;
+reject untrusted Host/Origin values and cross-origin mutations, and do not
+configure permissive CORS. UI validation improves feedback but is not
+authoritative. Any network exposure requires an owner-approved authenticated
+access design. External-system synchronization remains outside the MVP; future
+adapters must not leak external DTOs into the domain.
 
 ## Backend: DDD with vertical slices
 
@@ -123,10 +127,11 @@ thread-safe; never share it between concurrent forecast calculations.
   result against that immutable input with an idempotency key; identify newer
   project revisions in the UI rather than relabeling an older forecast as current.
 
-Choose SQL Server edition/version, hosting, license eligibility, and local/CI
-provisioning in F0. Use a dedicated local instance or supported container, with
-isolated databases per developer/test run. Do not require Windows-only LocalDB
-for the Linux CI environment.
+Use SQL Server 2022 Developer containers for local development and CI, with
+isolated databases per developer/test run. Pin a reviewed immutable image
+reference when adding B0 provisioning. Production edition, hosting, license
+eligibility, backup, and restore remain release decisions. Do not require
+Windows-only LocalDB for the Linux CI environment.
 
 Keep connection strings in host configuration/user secrets, not committed files.
 Require encrypted production connections and valid certificate verification.
@@ -141,10 +146,22 @@ of HTTP and persistence, and testable with supplied calendars, inputs, and seeds
 Store algorithm version, assumptions, source revisions, and suggestion provenance.
 No suggestion updates a task estimate until explicitly accepted.
 
-Use the plan's bounded simulation and historical eligibility rules. Do not hold
-a database transaction while calculating a forecast. If measured workloads later
-require asynchronous execution, first define durable job/status/retry semantics;
-do not add an untracked fire-and-forget request task.
+Use the F0 policy in [ADR-0002](decisions/0002-foundation-contract.md): sample
+remaining task effort with a triangular distribution, independently per task;
+schedule one dependency-ready task at a time in oldest-created order with stable
+ID tie-breaking; and report P50/P80/P95 finish dates. Label aggregate PERT
+weighted expected effort separately from the simulated effort mean. Use the
+project's IANA timezone calendar, defaulting to weekdays 09:00-17:00. Do not hold
+a database transaction while calculating a forecast. If measured workloads
+later require asynchronous execution, first define durable job/status/retry
+semantics; do not add an untracked fire-and-forget request task.
+
+Historical suggestions use completed same-workspace tasks with positive actual
+effort and completion-time tag snapshots. Score normalized key/value tag overlap
+with equal-weight Jaccard similarity; require at least five eligible tasks with
+similarity >= 0.5. Return insufficient data otherwise. Suggestions target
+not-started tasks; acceptance maps actual-effort P25/median/P75 to
+optimistic/likely/pessimistic estimate hours and creates an immutable revision.
 
 ## Frontend: signals and ZardUI
 
@@ -183,11 +200,12 @@ before server acceptance unless rollback and conflict behavior are implemented.
 
 ### ZardUI and design system
 
-Use ZardUI as the primary component source for supported controls and presentation.
-Its [upstream project](https://github.com/zard-ui/zardui) describes a TailwindCSS-based
-Angular component library. Verify the current installation/component distribution
-model and Angular/Tailwind compatibility during U0 rather than assuming package
-names or copying unverified installation commands into the plan.
+Use Zard as the primary component source for supported controls and presentation.
+Its [upstream project](https://github.com/zard-ui/zardui) distributes source
+components through its CLI rather than a runtime component package. The approved
+baseline uses Tailwind CSS 4. Verify the Angular/Zard compatibility by running
+the CLI against the pinned versions in U0 before feature work; retain required
+license notices for copied source.
 
 Centralize shared components, styling tokens, typography, spacing, colors, and
 focus styles under one frontend owner. Add only required ZardUI components using
@@ -211,8 +229,9 @@ Frontend mocks and backend responses must conform to the same revision.
 
 Provide health/readiness checks, structured redacted logs, request correlation,
 and timing/failure metrics. Separate product forecast history from operational
-telemetry. Define authentication, CORS, and any cookie/CSRF protections for the
-chosen deployment before exposing the API.
+telemetry. For the local MVP, verify loopback-only binding and reject untrusted
+Host/Origin values and cross-origin mutations. Any future network deployment
+requires an approved authentication, CORS, and CSRF design.
 
 Test domain invariants without a database; test EF mappings, migrations,
 transactions, graph concurrency, and rowversion conflicts against isolated SQL

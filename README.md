@@ -1,15 +1,13 @@
 # AgenticTesting
 
-> Project README template and implementation blueprint. Replace the working name,
-> example paths, and setup details as implementation progresses.
-
 ## Project system
 
 A general-purpose system for creating, administering, and forecasting projects.
 Software delivery is the initial use case, but projects, tasks, and metadata must
 not depend on software-specific concepts.
 
-**Status:** planning only; no backend or frontend has been scaffolded.
+**Status:** F0 foundation contract and decision records are drafted; no backend
+or frontend has been scaffolded, and F0 has not passed independent review.
 See [the implementation plan](docs/plan.md) for milestones and parallel work,
 and [the architecture](docs/architecture.md) for design boundaries.
 
@@ -29,16 +27,18 @@ outside the MVP.
 
 | Area | Technology |
 | --- | --- |
-| Backend | C#, ASP.NET Core on .NET 10 LTS, DDD and vertical slices |
-| Frontend | Supported stable Angular, signal-based reactivity, ZardUI, TypeScript strict mode, Node.js 24 LTS |
-| Persistence | EF Core with Microsoft SQL Server (MSSQL) |
-| API contract | Versioned OpenAPI contract |
+| Backend | C#, ASP.NET Core 10.0.16 on .NET SDK 10.0.405, DDD and vertical slices |
+| Frontend | Angular 22.3.3 / CLI 22.3.1, signals, Zard CLI 1.13.1, Tailwind CSS 4.3.5, Node.js 24.24.0 |
+| Persistence | EF Core 10.0.16 with SQL Server 2022 Developer for local/CI |
+| API contract | Versioned OpenAPI 3.1 contract at `docs/contracts/openapi.yaml` |
 | Verification | .NET test project; Angular CLI with Vitest |
 | CI | GitHub Actions, independent backend and frontend jobs |
 
-Pin the Angular version, SDK patch, and package versions when scaffolding; commit
-the npm lockfile. Verify ZardUI/Angular/Tailwind compatibility, select the SQL
-Server edition/hosting, and define the access model before implementing storage.
+The F0 baseline and owner-approved policies are recorded in
+[ADR-0002](docs/decisions/0002-foundation-contract.md). Verify
+Zard/Angular/Tailwind compatibility in U0 before feature work. The MVP API must
+remain bound to loopback; network exposure requires an approved authenticated
+design. Production SQL Server hosting/licensing remains a release decision.
 
 ## Core concepts
 
