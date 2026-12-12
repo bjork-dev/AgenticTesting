@@ -1,6 +1,7 @@
 ---
 name: Frontend developer
 description: Implement modern, accessible Angular features and frontend tests against approved project-system contracts.
+model: GPT-6.1 Terra
 tools: ["read", "search", "edit", "execute", "github/issue_read", "github/create_pull_request"]
 ---
 

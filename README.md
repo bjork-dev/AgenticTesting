@@ -132,6 +132,10 @@ tests and fails for missing files. Do not treat a skipped job as release evidenc
 | [Backend developer](.github/agents/backend-dev.agent.md) | C#, API, persistence, backend tests, assigned PRs | Read, search, edit, execute; issue read and authorized PR creation |
 | [Validator](.github/agents/validator.agent.md) | Independent integrated-stage acceptance and verification | Read, search, execute; selected localhost browser tools |
 
+The Orchestrator, Planner, and Validator use GPT-6 Sol for complex coordination,
+planning, and verification; the frontend and backend developers use GPT-6.1 Terra
+for everyday agentic implementation.
+
 No agent gets wildcard tool access, merge, deployment, or repository-administration
 authority. GitHub writes are limited to planning/execution issues, evidence
 comments, and explicitly authorized developer branch/PR publication in this

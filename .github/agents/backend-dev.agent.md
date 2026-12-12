@@ -1,6 +1,7 @@
 ---
 name: Backend developer
 description: Implement C# and ASP.NET Core APIs, persistence, forecasting, and backend tests for the project system.
+model: GPT-6.1 Terra
 tools: ["read", "search", "edit", "execute", "github/issue_read", "github/create_pull_request"]
 ---
 
