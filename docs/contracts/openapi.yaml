@@ -24,7 +24,26 @@ tags:
     description: Immutable delivery forecast snapshots.
   - name: Suggestions
     description: Explainable suggestions from eligible completed work.
+  - name: Health
+    description: Local process and database readiness checks.
 paths:
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: getReadiness
+      summary: Check SQL Server readiness
+      description: Returns a sanitized result without disclosing database connection details.
+      responses:
+        '200':
+          description: The API can reach SQL Server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+        '503':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
   /projects:
     get:
       tags: [Projects]
@@ -955,6 +974,14 @@ components:
                   optimisticHours:
                     - Must be less than or equal to likelyHours.
   schemas:
+    Readiness:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ready
     ProjectStatus:
       type: string
       enum: [active, archived]

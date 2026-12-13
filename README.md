@@ -6,10 +6,10 @@ A general-purpose system for creating, administering, and forecasting projects.
 Software delivery is the initial use case, but projects, tasks, and metadata must
 not depend on software-specific concepts.
 
-**Status:** F0 foundation contract and decision records are drafted; no backend
-or frontend has been scaffolded, and F0 has not passed independent review.
-See [the implementation plan](docs/plan.md) for milestones and parallel work,
-and [the architecture](docs/architecture.md) for design boundaries.
+**Status:** B0/U0/C0 implementation is underway against the merged draft
+contract; F0 remains formally open pending its review and independent
+reconciliation. See [the implementation plan](docs/plan.md) for milestones and
+[the architecture](docs/architecture.md) for design boundaries.
 
 ## Goals
 
@@ -35,10 +35,11 @@ outside the MVP.
 | CI | GitHub Actions, independent backend and frontend jobs |
 
 The F0 baseline and owner-approved policies are recorded in
-[ADR-0002](docs/decisions/0002-foundation-contract.md). Verify
-Zard/Angular/Tailwind compatibility in U0 before feature work. The MVP API must
-remain bound to loopback; network exposure requires an approved authenticated
-design. Production SQL Server hosting/licensing remains a release decision.
+[ADR-0002](docs/decisions/0002-foundation-contract.md). The initial
+Zard/Angular/Tailwind scaffold passes a production build; no U0 stage pass is
+claimed. The MVP API must remain bound to loopback; network exposure requires
+an approved authenticated design. Production SQL Server hosting/licensing
+remains a release decision.
 
 ## Core concepts
 
@@ -80,18 +81,45 @@ docs/
 
 ## Getting started
 
-The following commands become usable after the foundation milestone creates the
-application. They are not installation instructions for an existing application.
-
-Prerequisites: .NET 10 SDK, Node.js 24, npm, and a provisioned Microsoft SQL Server
-instance. Local and CI database provisioning is defined during scaffolding.
+Prerequisites: .NET SDK 10.0.405, Node.js 24.24.0, npm 11.20.0, Docker,
+OpenSSL, and a strong local SQL Server password. The SQL Server 2022 Developer
+image is pinned by immutable digest and published only on loopback.
 
 ```bash
+read -r -s -p "SQL Server SA password (reuse it for this data volume): " MSSQL_SA_PASSWORD
+printf '\n'
+export MSSQL_SA_PASSWORD
+docker run --detach --rm --name project-system-sqlserver \
+  --publish 127.0.0.1:1433:1433 \
+  --mount source=project-system-sql-data,target=/var/opt/mssql \
+  --env ACCEPT_EULA=Y \
+  --env MSSQL_SA_PASSWORD="$MSSQL_SA_PASSWORD" \
+  mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
+for attempt in $(seq 1 60); do
+  if docker logs project-system-sqlserver 2>&1 | grep -q 'SQL Server is now ready for client connections'; then break; fi
+  sleep 2
+done
+docker logs project-system-sqlserver 2>&1 | grep -q 'SQL Server is now ready for client connections'
+export ConnectionStrings__ProjectSystem="Server=127.0.0.1,1433;Database=ProjectSystem;User Id=sa;Password=${MSSQL_SA_PASSWORD};Encrypt=False;TrustServerCertificate=True"
+
+dotnet tool restore --tool-manifest backend/dotnet-tools.json
 dotnet restore backend/ProjectSystem.slnx
+dotnet build backend/ProjectSystem.slnx --configuration Release --no-restore
+(
+  cd backend
+  dotnet tool run dotnet-ef database update \
+    --project src/ProjectSystem.Infrastructure \
+    --startup-project src/ProjectSystem.Api \
+    --context ProjectSystemDbContext
+)
 dotnet run --project backend/src/ProjectSystem.Api
 ```
 
-In another terminal:
+The API listens on `http://127.0.0.1:5000`. Check
+`/health/live` and `/api/v1/health/ready`. It requires
+`ConnectionStrings__ProjectSystem`; no database credentials are committed or
+configured by default. Keep the API on loopback because this MVP has no
+authentication. In a separate terminal, start the Angular app:
 
 ```bash
 cd frontend
@@ -99,28 +127,27 @@ npm ci
 npm start
 ```
 
-Before marking this section ready, document the actual local URLs, database
-initialization/migration commands, configuration keys, and authentication setup.
-Keep secrets outside the repository; provide sanitized configuration examples.
+Open `http://localhost:4200/projects`. The **Demo / Local API** selector switches
+between contract-shaped fixtures and the live project-list endpoint. Live mode
+requires the API and SQL Server to be ready. Stop the local SQL container with
+`docker stop project-system-sqlserver`; the named data volume is preserved.
 
 ## Build and test
 
-After scaffolding:
-
 ```bash
+dotnet tool restore --tool-manifest backend/dotnet-tools.json
 dotnet build backend/ProjectSystem.slnx --configuration Release
-dotnet test backend/ProjectSystem.slnx --configuration Release --no-build
+dotnet test backend/tests/ProjectSystem.Tests/ProjectSystem.Tests.csproj --configuration Release
 cd frontend
 npm ci
 npm run build -- --configuration production
 npm test -- --watch=false
 ```
 
-The PR workflow runs on PR creation, reopening, and new commits. New runs cancel
-older runs for the same PR. During this planning-only stage it reports missing
-application directories and skips their jobs; **this is not application
-validation**. Once a directory exists, its job requires the planned scaffold and
-tests and fails for missing files. Do not treat a skipped job as release evidence.
+The PR workflow requires both applications, provisions SQL Server, applies EF
+migrations, runs backend/frontend builds and tests, and smoke-tests the live API
+readiness and project-list endpoints. Missing application files fail the job;
+there is no scaffold-detection skip.
 
 ## Agent collaboration
 

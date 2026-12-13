@@ -1,0 +1,10 @@
+@baseUrl = http://127.0.0.1:5000
+
+### API process liveness
+GET {{baseUrl}}/health/live
+
+### SQL Server readiness
+GET {{baseUrl}}/api/v1/health/ready
+
+### First contract-backed database query
+GET {{baseUrl}}/api/v1/projects?limit=10
